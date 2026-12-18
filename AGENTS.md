@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Repo berisi dua hal:
+Repo berisi tiga hal:
 
 1. Toolkit Windows 11 ringan di root (lihat bagian "Struktur" di bawah).
 2. `rust-os/` — OS x86-64 sendiri, ditulis Rust `no_std`, boot lewat Limine.

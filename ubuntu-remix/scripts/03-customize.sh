@@ -120,7 +120,7 @@ chmod 0755 "$ROOT/usr/local/bin/rustos-wallpaper"
 
 cat > "$ROOT/usr/local/bin/rustos-info" <<'EOS'
 #!/bin/sh
-echo "Rust OS Remix 1.0 (basis Ubuntu 24.04 noble)"
+echo "Rust OS Remix 1.1 (basis Ubuntu 24.04 noble)"
 echo "kernel : $(uname -r)"
 echo "sesi   : ${XDG_CURRENT_DESKTOP:-xfce}"
 echo "RAM    : $(free -h | awk '/^Mem:/ {print $2 " total, " $7 " tersedia"}')"

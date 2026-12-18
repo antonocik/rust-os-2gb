@@ -69,7 +69,8 @@ aplikasi. Zorin OS Lite (XFCE) memakai ~600–800 MB untuk hal yang sama.
 - Tanpa snapd, tanpa telemetri, tanpa `ubuntu-advantage-tools`, tanpa
   `casper-md5check` (pemeriksaan ISO dimatikan supaya tidak ada kegagalan
   palsu saat boot).
-- `/etc/os-release` menyebut "Rust OS Remix 1.0 (Ubuntu 24.04 base)".
+- `/etc/os-release` menyebut "Rust OS Remix 1.1 (Ubuntu 24.04 base)";
+  `rustos-info` menampilkan versi, kernel, sesi, dan RAM.
 
 ## Build
 
@@ -91,7 +92,8 @@ sudo ./build.sh iso             # 5. ISO hybrid BIOS+UEFI
 `WORK=/path/lain ./build.sh` untuk memindahkan direktori kerja, `MIRROR=...`
 untuk memakai mirror lain.
 
-Waktu build: ~10–15 menit (unduhan ~800 MB, squashfs zstd, perakitan ISO).
+Waktu build: ~10–15 menit kalau paket apt sudah ter-cache. Di container
+kosong, debootstrap + unduhan ~800 MB membuat totalnya 30–45 menit.
 
 ## Pasang permanen (installer)
 
@@ -126,9 +128,10 @@ live tidak ikut dipindahkan — simpan dulu ke media lain.
 qemu-system-x86_64 -m 2048 -cpu max -cdrom rust-os-remix.iso
 ```
 
-Atau tulis ke USB:
+Atau unduh ISO rilis lalu tulis ke USB:
 
 ```bash
+curl -LO https://github.com/antonocik/rust-os-2gb/releases/download/remix-v1.1.0/rust-os-remix-1.1-amd64-ubuntu2404.iso
 sudo dd if=rust-os-remix-1.1-amd64-ubuntu2404.iso of=/dev/sdX bs=4M status=progress conv=fsync
 ```
 
@@ -164,9 +167,11 @@ assets/make-logo.py          # ikon PNG 48/128 px tanpa dependensi
   supaya konfigurasi reproducible, bukan hasil klik manual. Kalau XML rusak,
   panel tidak muncul — verifikasi dengan tangkapan layar QEMU, bukan hanya
   `systemctl status`.
-- **Wallpaper butuh penanganan khusus**: nama monitor berbeda tiap mesin, jadi
-  `/usr/local/bin/rustos-wallpaper` dijalankan dari autostart dan menyetel
-  properti `last-image` untuk semua monitor yang dilaporkan `xfconf-query`.
+- **Wallpaper butuh penanganan khusus**: `xfdesktop` membuat sendiri properti
+  backdrop untuk monitor yang benar-benar ada saat start, dan **menimpa** nilai
+  yang ditulis lebih dulu. Jadi `/usr/local/bin/rustos-wallpaper` menunggu
+  proses `xfdesktop` hidup, baru menyetel `last-image` untuk semua monitor,
+  lalu memanggil `xfdesktop --reload` (set tanpa reload tidak menggambar ulang).
 - **Ikon harus PNG**: rootfs minimal tidak punya loader SVG gdk-pixbuf, jadi
   `librsvg2-common` masuk daftar paket dan logo juga disediakan sebagai PNG.
 - **`casper-md5check` dimatikan**: ISO ini tidak membawa `md5sum.txt` ala
@@ -180,6 +185,9 @@ assets/make-logo.py          # ikon PNG 48/128 px tanpa dependensi
 
 - Pemasang menulis **satu sistem saja** ke satu disk: tidak ada dual-boot
   otomatis, tidak ada enkripsi LUKS, dan tidak ada mode "install di samping".
+- Pemasangan **diuji di BIOS saja** (QEMU, SeaBIOS). Jalur UEFI (GPT + ESP,
+  `BOOTX64.EFI`) ada di kode dan ISO-nya, tetapi belum dijalankan di uji otomatis —
+  coba dulu di mesin virtual sebelum memakai mesin UEFI-only.
 - Sesi live tidak menyimpan apa pun sampai dipasang ke disk.
 - Desktop ini tiruan tata letak Zorin, bukan Zorin OS. Untuk Zorin asli:
   <https://zorin.com/os/>.
