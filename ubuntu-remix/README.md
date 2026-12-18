@@ -1,20 +1,27 @@
 # Rust OS Remix — Ubuntu 24.04 dengan tampilan ala Zorin OS
 
-ISO live berbasis **Ubuntu 24.04 LTS (noble)**, desktop XFCE yang ditata seperti
+ISO berbasis **Ubuntu 24.04 LTS (noble)**, desktop XFCE yang ditata seperti
 Zorin OS: panel bawah dengan logo, menu aplikasi, wallpaper gradien gelap, tema
-Arc-Dark, ikon Papirus. Autologin, tanpa installer, tanpa akun online.
-
-![Desktop](docs/screenshots/desktop.png)
+Arc-Dark, ikon Papirus. Autologin, tanpa akun online, dan **bisa dipasang
+permanen ke disk**.
 
 Ini "mesin Ubuntu" yang Anda minta: semua paket, kernel, dan driver berasal dari
 arsip Ubuntu, jadi aplikasi Linux biasa bisa dipasang lewat `apt`. Bedanya dengan
 Ubuntu biasa hanya pada tampilan, paket bawaan, dan branding.
 
-## Isi
+## Tangkapan layar
 
-| Menu aplikasi | Dua jendela terbuka |
+| Sesi live (autologin) | Menu aplikasi |
 |---|---|
-| ![Menu](docs/screenshots/menu.png) | ![Jendela](docs/screenshots/windows.png) |
+| ![Sesi live](docs/screenshots/desktop.png) | ![Menu](docs/screenshots/menu.png) |
+
+| Beberapa jendela | Pemasang ke disk |
+|---|---|
+| ![Jendela](docs/screenshots/windows.png) | ![Pemasang](docs/screenshots/installer.png) |
+
+| Sistem terpasang: menu + terminal | Sistem terpasang: berkas bertahan setelah reboot |
+|---|---|
+| ![Terpasang menu](docs/screenshots/installed-menu.png) | ![Terpasang](docs/screenshots/installed.png) |
 
 ## Angka nyata
 
@@ -90,8 +97,6 @@ Yang dilakukan pemasang:
 
 Setelah selesai, cabut media live dan boot dari disk. Sistem terpasang bersifat
 permanen: paket baru, berkas, dan pengaturan tetap ada setelah reboot.
-
-![Sistem terpasang](docs/screenshots/installed.png)
 
 Kebutuhan: disk kosong minimal 8 GB (diuji pada 12 GB), firmware BIOS atau UEFI,
 dan RAM 2 GB. **Peringatan:** semua data di disk target dihapus. Berkas di sesi
