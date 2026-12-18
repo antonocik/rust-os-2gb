@@ -1,6 +1,5 @@
-# Win11-Lite-2GB
+# Rust OS Remix 1.1
 
-Toolkit untuk membuat instalasi Windows 11 yang **seringan mungkin** dan masih bisa dipakai di mesin **2 GB RAM**.
 
 Repo ini **bukan** file ISO. Isinya: file jawaban setup (`autounattend.xml`), skrip debloat & optimasi, dan panduan build. Anda memakainya bersama ISO Windows 11 resmi milik Anda sendiri.
 
