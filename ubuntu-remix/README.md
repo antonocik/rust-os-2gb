@@ -1,9 +1,9 @@
-# Rust OS Remix — Ubuntu 24.04 dengan tampilan ala Zorin OS
+# Rust OS Remix 1.1 — Ubuntu 24.04 **64-bit** dengan tampilan ala Zorin OS
 
-ISO berbasis **Ubuntu 24.04 LTS (noble)**, desktop XFCE yang ditata seperti
-Zorin OS: panel bawah dengan logo, menu aplikasi, wallpaper gradien gelap, tema
-Arc-Dark, ikon Papirus. Autologin, tanpa akun online, dan **bisa dipasang
-permanen ke disk**.
+ISO **64-bit (x86_64 / amd64)** berbasis **Ubuntu 24.04 LTS (noble)**, dengan
+desktop XFCE yang ditata seperti Zorin OS: panel bawah dengan logo, menu
+aplikasi, wallpaper gradien gelap, tema Arc-Dark, ikon Papirus. Autologin,
+tanpa akun online, dan **bisa dipasang permanen ke disk**.
 
 Ini "mesin Ubuntu" yang Anda minta: semua paket, kernel, dan driver berasal dari
 arsip Ubuntu, jadi aplikasi Linux biasa bisa dipasang lewat `apt`. Bedanya dengan
@@ -23,10 +23,28 @@ Ubuntu biasa hanya pada tampilan, paket bawaan, dan branding.
 |---|---|
 | ![Terpasang menu](docs/screenshots/installed-menu.png) | ![Terpasang](docs/screenshots/installed.png) |
 
+## Arsitektur: 64-bit saja
+
+ISO ini hanya bisa boot di mesin **64-bit** (x86_64/amd64). Ini bukan klaim dari
+nama berkas, tetapi diperiksa langsung dari isi ISO:
+
+| Bukti | Hasil |
+|---|---|
+| Konfigurasi kernel | `CONFIG_64BIT=y`, `CONFIG_X86_64=y` |
+| Biner sistem | `ELF64`, machine `62` (x86-64) — mis. `/bin/ls` |
+| Pustaka | `/usr/lib/x86_64-linux-gnu/` ada, `/usr/lib/i386-linux-gnu/` tidak ada |
+| Bootloader UEFI | `EFI/BOOT/BOOTX64.EFI` |
+| Saat boot | `uname -m` → `x86_64` |
+
+Kalau mesin Anda 32-bit (mis. Atom N270/N455, Pentium M), ISO ini tidak akan
+boot. Ubuntu 24.04 tidak lagi merilis ISO desktop i386, jadi untuk mesin 32-bit
+jalannya adalah Debian 12 i386 + XFCE — beri tahu kalau Anda butuh varian itu.
+
 ## Angka nyata
 
 | Ukuran | Nilai |
 |---|---|
+| Arsitektur | **x86_64 (64-bit)**, boot BIOS dan UEFI x64 |
 | ISO | 1,2 GB (`1215250432` byte) |
 | RAM terpakai saat idle (XFCE, tanpa aplikasi) | 390–400 MiB dari 1,9 GiB |
 | RAM minimum yang diuji | 2 GB |
@@ -111,7 +129,7 @@ qemu-system-x86_64 -m 2048 -cpu max -cdrom rust-os-remix.iso
 Atau tulis ke USB:
 
 ```bash
-sudo dd if=rust-os-remix.iso of=/dev/sdX bs=4M status=progress conv=fsync
+sudo dd if=rust-os-remix-1.1-amd64-ubuntu2404.iso of=/dev/sdX bs=4M status=progress conv=fsync
 ```
 
 Menu GRUB menyediakan tiga entri: live normal, `nomodeset` untuk GPU bermasalah,
