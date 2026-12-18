@@ -26,6 +26,7 @@
         <value type="int" value="2"/>
         <value type="int" value="3"/>
         <value type="int" value="4"/>
+        <value type="int" value="9"/>
         <value type="int" value="5"/>
         <value type="int" value="6"/>
         <value type="int" value="7"/>
@@ -47,6 +48,7 @@
         <value type="string" value="thunar.desktop"/>
         <value type="string" value="xfce4-settings-manager.desktop"/>
         <value type="string" value="xfce4-taskmanager.desktop"/>
+        <value type="string" value="rustos-install.desktop"/>
       </property>
     </property>
     <property name="plugin-2" type="string" value="launcher">
@@ -62,6 +64,11 @@
     <property name="plugin-4" type="string" value="launcher">
       <property name="items" type="array">
         <value type="string" value="xfce4-settings-manager.desktop"/>
+      </property>
+    </property>
+    <property name="plugin-9" type="string" value="launcher">
+      <property name="items" type="array">
+        <value type="string" value="rustos-install.desktop"/>
       </property>
     </property>
     <property name="plugin-5" type="string" value="tasklist">

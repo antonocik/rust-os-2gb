@@ -34,3 +34,11 @@ console-setup
 nano
 less
 ca-certificates
+grub-common
+grub2-common
+grub-pc-bin
+grub-efi-amd64-bin
+efibootmgr
+dosfstools
+squashfs-tools
+zenity

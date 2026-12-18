@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Antarmuka grafis pemasang: mengumpulkan jawaban dengan zenity, lalu
+# menjalankan rustos-install --config di jendela terminal.
+set -euo pipefail
+
+CONFIG=/run/rustos-install.env
+
+fail() {
+    zenity --error --width=420 --title="Pemasang Rust OS" --text="$*"
+    exit 1
+}
+
+command -v zenity >/dev/null || fail "zenity tidak tersedia. Jalankan: sudo rustos-install --auto /dev/sdX --user nama --password sandi"
+
+zenity --question --width=460 --title="Pasang Rust OS" \
+    --ok-label="Mulai" --cancel-label="Batal" \
+    --text="<b>Pasang Rust OS Remix ke disk</b>\n\nSeluruh isi disk yang dipilih akan <b>dihapus</b>.\nPastikan Anda sudah memilih disk yang benar." \
+    || exit 0
+
+mapfile -t rows < <(lsblk -dno NAME,SIZE,TYPE,MODEL | awk '$3 == "disk" { printf "FALSE\n/dev/%s\n%s\n%s\n", $1, $2, $4 }')
+[ "${#rows[@]}" -gt 0 ] || fail "Tidak ada disk yang terdeteksi."
+
+disk=$(zenity --list --width=620 --height=320 --title="Pilih disk tujuan" \
+    --text="Pilih disk tempat Rust OS akan dipasang:" \
+    --checklist --hide-header --column="" --column="Disk" --column="Ukuran" --column="Model" \
+    "${rows[@]}" | awk '{ print $1 }')
+[ -n "${disk:-}" ] || exit 0
+
+username=$(zenity --entry --width=420 --title="Akun pengguna" \
+    --text="Nama pengguna:" --entry-text="user") || exit 0
+[ -n "$username" ] || exit 0
+
+password=$(zenity --password --width=420 --title="Kata sandi" --text="Kata sandi untuk $username:") || exit 0
+[ -n "$password" ] || fail "Kata sandi tidak boleh kosong."
+
+hostname_new=$(zenity --entry --width=420 --title="Nama komputer" \
+    --text="Nama komputer:" --entry-text="rustos-pc") || exit 0
+[ -n "$hostname_new" ] || hostname_new="rustos-pc"
+
+zenity --question --width=460 --title="Konfirmasi" \
+    --ok-label="Pasang sekarang" --cancel-label="Batal" \
+    --text="Pasang ke <b>$disk</b>?\n\nPengguna: $username\nKomputer: $hostname_new\n\n<b>Semua data di $disk akan hilang.</b>" \
+    || exit 0
+
+umask 077
+cat > "$CONFIG" <<EOF
+DISK="$disk"
+USERNAME="$username"
+PASSWORD="$password"
+HOSTNAME_NEW="$hostname_new"
+EOF
+
+if command -v xfce4-terminal >/dev/null; then
+    xfce4-terminal --title="Memasang Rust OS" --geometry=100x28 \
+        --command="sudo rustos-install --config $CONFIG; echo; read -r -p 'Tekan Enter untuk menutup jendela ini' _"
+else
+    sudo rustos-install --config "$CONFIG" | zenity --text-info --width=720 --height=520 \
+        --title="Memasang Rust OS" --auto-scroll
+fi
+
+rm -f "$CONFIG"

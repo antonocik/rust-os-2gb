@@ -69,23 +69,51 @@ rm -rf "$logo_dir"
 
 cat > "$ROOT/usr/local/bin/rustos-wallpaper" <<'EOS'
 #!/bin/sh
-# Terapkan wallpaper ke semua monitor. Dijalankan dari autostart, jadi
-# xfdesktop sudah membuat propertinya; kalau belum, properti dibuat di sini.
+# Terapkan wallpaper ke semua monitor. xfdesktop membuat properti backdrop saat
+# start dan menimpa nilai lama, jadi tunggu ia hidup dulu, baru set dan reload.
 image=/usr/share/backgrounds/rust-os.png
-sleep 2
-properties=$(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep -E '/last-image$')
-if [ -n "$properties" ]; then
+
+set_props() {
+    properties=$(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep -E '/last-image$')
+    [ -n "$properties" ] || return 1
     for property in $properties; do
         xfconf-query -c xfce4-desktop -p "$property" -s "$image" 2>/dev/null || true
+        xfconf-query -c xfce4-desktop -p "${property%/last-image}/image-style" -s 5 2>/dev/null || true
     done
-    exit 0
+    return 0
+}
+
+i=0
+while [ $i -lt 40 ]; do
+    pgrep -x xfdesktop >/dev/null 2>&1 && break
+    i=$((i + 1))
+    sleep 0.5
+done
+if ! pgrep -x xfdesktop >/dev/null 2>&1; then
+    setsid xfdesktop >/dev/null 2>&1 &
+    sleep 3
 fi
-for monitor in monitor0 monitor1 monitor2; do
-    for workspace in workspace0 workspace1; do
-        base=/backdrop/screen0/$monitor/$workspace
-        xfconf-query -c xfce4-desktop -p "$base/last-image" -n -t string -s "$image" 2>/dev/null || true
-        xfconf-query -c xfce4-desktop -p "$base/image-style" -n -t int -s 5 2>/dev/null || true
+sleep 3
+
+if ! set_props; then
+    for monitor in monitor0 monitor1 monitor2; do
+        for workspace in workspace0 workspace1; do
+            base=/backdrop/screen0/$monitor/$workspace
+            xfconf-query -c xfce4-desktop -p "$base/last-image" -n -t string -s "$image" 2>/dev/null || true
+            xfconf-query -c xfce4-desktop -p "$base/image-style" -n -t int -s 5 2>/dev/null || true
+        done
     done
+fi
+
+for i in 1 2 3; do
+    set_props || true
+    xfdesktop --reload >/dev/null 2>&1 || true
+    sleep 2
+    bad=0
+    for property in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep -E '/last-image$'); do
+        [ "$(xfconf-query -c xfce4-desktop -p "$property" 2>/dev/null)" = "$image" ] || bad=1
+    done
+    [ $bad -eq 0 ] && break
 done
 EOS
 chmod 0755 "$ROOT/usr/local/bin/rustos-wallpaper"
@@ -98,6 +126,12 @@ echo "sesi   : ${XDG_CURRENT_DESKTOP:-xfce}"
 echo "RAM    : $(free -h | awk '/^Mem:/ {print $2 " total, " $7 " tersedia"}')"
 EOS
 chmod 0755 "$ROOT/usr/local/bin/rustos-info"
+
+echo "[customize] pemasang (installer)"
+install -m 0755 "$HERE/installer/rustos-install" "$ROOT/usr/local/bin/rustos-install"
+install -m 0755 "$HERE/installer/rustos-install-gui" "$ROOT/usr/local/bin/rustos-install-gui"
+install -m 0644 "$HERE/installer/rustos-install.desktop" \
+    "$ROOT/usr/share/applications/rustos-install.desktop"
 
 echo "[customize] cache ikon"
 for theme in hicolor Papirus-Dark Papirus; do

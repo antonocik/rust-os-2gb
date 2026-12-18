@@ -20,10 +20,12 @@ Ubuntu biasa hanya pada tampilan, paket bawaan, dan branding.
 
 | Ukuran | Nilai |
 |---|---|
-| ISO | 1,2 GB (`1287327744` byte) |
-| RAM terpakai saat idle (XFCE, tanpa aplikasi) | 396 MiB dari 1,9 GiB |
+| ISO | 1,2 GB (`1215250432` byte) |
+| RAM terpakai saat idle (XFCE, tanpa aplikasi) | 390–400 MiB dari 1,9 GiB |
 | RAM minimum yang diuji | 2 GB |
-| Boot di QEMU (emulasi penuh, tanpa KVM) | ~60–90 detik |
+| Boot di QEMU (emulasi penuh, tanpa KVM) | ~60–90 detik (live), ~90–110 detik (terpasang) |
+| Ruang disk setelah dipasang | ~2,2 GB (ext4) + 2 GB swapfile |
+| Waktu pemasangan ke disk (QEMU, tanpa KVM) | ~4 menit |
 | Kernel | 6.8.0-155-generic |
 
 Pada mesin 2 GB, sesi idle memakai ~400 MB, jadi masih ada ~1,5 GB untuk
@@ -66,6 +68,35 @@ untuk memakai mirror lain.
 
 Waktu build: ~10–15 menit (unduhan ~800 MB, squashfs zstd, perakitan ISO).
 
+## Pasang permanen (installer)
+
+ISO ini juga bisa dipasang ke disk. Pemasangnya ada di dalam sesi live: ikon
+**Pasang Rust OS** di panel (atau menu `Apps` → *Pasang Rust OS*), dan juga
+tersedia di baris perintah.
+
+```bash
+sudo rustos-install --gui                       # antarmuka zenity
+sudo rustos-install --auto /dev/vda \
+     --user demo --password demo --hostname rustos-pc
+```
+
+Yang dilakukan pemasang:
+
+1. Mempartisi disk target (MBR untuk BIOS, GPT + ESP untuk UEFI).
+2. `mkfs.ext4` untuk root, menyalin isi squashfs dari media live.
+3. Menyalin kernel + initrd, lalu memasang GRUB (`grub-install` + `update-grub`).
+4. Membuat user, kata sandi, hostname, autologin, `fstab`, dan swapfile 2 GB.
+5. Menghapus sisa-sisa sesi live (user `rust`, konf.casper, pintasan pemasang).
+
+Setelah selesai, cabut media live dan boot dari disk. Sistem terpasang bersifat
+permanen: paket baru, berkas, dan pengaturan tetap ada setelah reboot.
+
+![Sistem terpasang](docs/screenshots/installed.png)
+
+Kebutuhan: disk kosong minimal 8 GB (diuji pada 12 GB), firmware BIOS atau UEFI,
+dan RAM 2 GB. **Peringatan:** semua data di disk target dihapus. Berkas di sesi
+live tidak ikut dipindahkan — simpan dulu ke media lain.
+
 ## Jalankan
 
 ```bash
@@ -97,6 +128,9 @@ config/casper.conf           # user live
 config/lightdm-autologin.conf
 config/skel/.config/...      # panel, tema, wallpaper, autostart (XFCE)
 config/logo-rustos.svg       # logo (SVG)
+installer/rustos-install     # pemasang permanen (partisi, salin sistem, GRUB)
+installer/rustos-install-gui # pembungkus zenity
+installer/rustos-install.desktop
 assets/make-wallpaper.py     # wallpaper 1920x1080 tanpa dependensi
 assets/make-logo.py          # ikon PNG 48/128 px tanpa dependensi
 ```
@@ -121,10 +155,9 @@ assets/make-logo.py          # ikon PNG 48/128 px tanpa dependensi
 
 ## Batasan
 
-- Sesi **live saja**: tidak ada installer, tidak ada penyimpanan permanen.
-  Setiap reboot kembali bersih. Untuk memasang permanen, boot ISO Ubuntu resmi
-  atau tambahkan `ubiquity`/`calamares` sendiri.
-- Tanpa persistence dan tanpa enkripsi.
+- Pemasang menulis **satu sistem saja** ke satu disk: tidak ada dual-boot
+  otomatis, tidak ada enkripsi LUKS, dan tidak ada mode "install di samping".
+- Sesi live tidak menyimpan apa pun sampai dipasang ke disk.
 - Desktop ini tiruan tata letak Zorin, bukan Zorin OS. Untuk Zorin asli:
   <https://zorin.com/os/>.
 - ISO 1,2 GB karena membawa `linux-firmware` penuh (651 MB) supaya Wi-Fi dan

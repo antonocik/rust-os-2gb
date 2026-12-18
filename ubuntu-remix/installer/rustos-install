@@ -1,0 +1,257 @@
+#!/usr/bin/env bash
+# Pemasang Rust OS Remix: menyalin sistem live ke disk dan memasang GRUB.
+#
+#   rustos-install --auto /dev/vda --user budi --password rahasia --hostname rustos-pc
+#   rustos-install --config /run/rustos-install.env
+#   rustos-install --gui
+#
+# Peringatan: seluruh isi disk target akan dihapus.
+set -euo pipefail
+
+LOG=/var/log/rustos-install.log
+TARGET=/target
+DISK=""
+USERNAME=""
+PASSWORD=""
+HOSTNAME_NEW="rustos"
+CONFIG=""
+GUI=0
+UEFI=0
+ROOT_PART=2
+ESP_PART=1
+
+log() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$LOG"; }
+die() { log "GAGAL: $*"; exit 1; }
+
+usage() {
+    sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+    exit 1
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --auto) shift; DISK="${1:?--auto butuh disk}" ;;
+        --user) shift; USERNAME="${1:?}" ;;
+        --password) shift; PASSWORD="${1:?}" ;;
+        --hostname) shift; HOSTNAME_NEW="${1:?}" ;;
+        --config) shift; CONFIG="${1:?}" ;;
+        --gui) GUI=1 ;;
+        -h|--help) usage ;;
+        *) die "argumen tidak dikenal: $1" ;;
+    esac
+    shift
+done
+
+if [ "$GUI" = 1 ]; then
+    exec /usr/local/bin/rustos-install-gui
+fi
+
+if [ -n "$CONFIG" ]; then
+    [ -r "$CONFIG" ] || die "config tidak bisa dibaca: $CONFIG"
+    # shellcheck disable=SC1090
+    . "$CONFIG"
+fi
+
+[ "$(id -u)" = 0 ] || die "jalankan sebagai root (sudo rustos-install ...)"
+[ -n "$DISK" ] || usage
+[ -b "$DISK" ] || die "$DISK bukan block device"
+[ -n "$USERNAME" ] || die "--user wajib"
+[ -n "$PASSWORD" ] || die "--password wajib"
+
+mkdir -p "$(dirname "$LOG")"
+: > "$LOG"
+
+part() {
+    case "$DISK" in
+        *[0-9]) printf '%sp%s' "$DISK" "$1" ;;
+        *) printf '%s%s' "$DISK" "$1" ;;
+    esac
+}
+
+# --- media live ---------------------------------------------------------
+MEDIUM=""
+for candidate in /run/live/medium /cdrom /run/casper; do
+    if [ -f "$candidate/casper/filesystem.squashfs" ]; then
+        MEDIUM="$candidate"
+        break
+    fi
+done
+if [ -z "$MEDIUM" ]; then
+    iso_mount=$(awk '$3 == "iso9660" { print $2; exit }' /proc/mounts || true)
+    if [ -n "$iso_mount" ] && [ -f "$iso_mount/casper/filesystem.squashfs" ]; then
+        MEDIUM="$iso_mount"
+    fi
+fi
+[ -n "$MEDIUM" ] || die "tidak menemukan filesystem.squashfs (bukan sesi live?)"
+log "media live: $MEDIUM"
+
+live_source=$(findmnt -no SOURCE --target "$MEDIUM" 2>/dev/null || true)
+live_disk=$(lsblk -no PKNAME "$live_source" 2>/dev/null | head -1 || true)
+if [ -n "$live_disk" ] && [ "/dev/$live_disk" = "$DISK" ]; then
+    die "$DISK adalah media live yang sedang dipakai"
+fi
+
+disk_size=$(blockdev --getsize64 "$DISK")
+if [ "$disk_size" -lt $((8 * 1024 * 1024 * 1024)) ]; then
+    die "disk terlalu kecil ($(numfmt --to=iec "$disk_size")); minimal 8 GB"
+fi
+
+[ -d /sys/firmware/efi ] && UEFI=1
+log "target: $DISK ($(numfmt --to=iec "$disk_size")), firmware: $([ "$UEFI" = 1 ] && echo UEFI || echo BIOS)"
+
+if mountpoint -q "$TARGET"; then
+    umount -R "$TARGET" 2>/dev/null || true
+fi
+
+# --- partisi ------------------------------------------------------------
+log "membuat tabel partisi"
+if [ "$UEFI" = 1 ]; then
+    sfdisk --wipe always --wipe-partitions always "$DISK" >/dev/null <<EOF
+label: gpt
+,512M,U
+,+,L
+EOF
+else
+    sfdisk --wipe always --wipe-partitions always "$DISK" >/dev/null <<EOF
+label: gpt
+,1M,21686148-6449-6E6F-744E-656564454649
+,+,L
+EOF
+fi
+partprobe "$DISK" 2>/dev/null || partx -u "$DISK" 2>/dev/null \
+    || blockdev --rereadpt "$DISK" 2>/dev/null || true
+sleep 1
+
+if [ "$UEFI" = 1 ]; then
+    log "format ESP"
+    mkfs.vfat -F32 -n EFI "$(part "$ESP_PART")" >/dev/null
+fi
+log "format root ext4"
+mkfs.ext4 -q -F -L RUSTOS "$(part "$ROOT_PART")"
+
+mkdir -p "$TARGET"
+mount "$(part "$ROOT_PART")" "$TARGET"
+if [ "$UEFI" = 1 ]; then
+    mkdir -p "$TARGET/boot/efi"
+    mount "$(part "$ESP_PART")" "$TARGET/boot/efi"
+fi
+
+# --- salin sistem -------------------------------------------------------
+log "menyalin sistem (unsquashfs), ini bagian terlama"
+unsquashfs -f -d "$TARGET" -no-progress "$MEDIUM/casper/filesystem.squashfs" >/dev/null
+
+kernel_version=$(uname -r)
+mkdir -p "$TARGET/boot"
+install -m 0644 "$MEDIUM/casper/vmlinuz" "$TARGET/boot/vmlinuz-$kernel_version"
+install -m 0600 "$MEDIUM/casper/initrd" "$TARGET/boot/initrd.img-$kernel_version"
+log "kernel $kernel_version disalin"
+
+root_uuid=$(blkid -s UUID -o value "$(part "$ROOT_PART")")
+{
+    echo "# /etc/fstab: dipasang oleh rustos-install"
+    echo "UUID=$root_uuid / ext4 errors=remount-ro 0 1"
+    if [ "$UEFI" = 1 ]; then
+        esp_uuid=$(blkid -s UUID -o value "$(part "$ESP_PART")")
+        echo "UUID=$esp_uuid /boot/efi vfat umask=0077 0 1"
+    fi
+} > "$TARGET/etc/fstab"
+
+# --- konfigurasi di dalam target ---------------------------------------
+for dir in dev dev/pts proc sys run; do
+    mount --bind "/$dir" "$TARGET/$dir" 2>/dev/null || true
+done
+
+cat > "$TARGET/tmp/rustos-setup.sh" <<EOS
+set -e
+export DEBIAN_FRONTEND=noninteractive
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+echo "$HOSTNAME_NEW" > /etc/hostname
+printf '127.0.0.1\tlocalhost\n127.0.1.1\t%s\n' "$HOSTNAME_NEW" > /etc/hosts
+
+if ! id "$USERNAME" >/dev/null 2>&1; then
+    useradd -m -s /bin/bash -G sudo,video,audio,netdev,plugdev,cdrom -c "$USERNAME" "$USERNAME"
+fi
+echo "$USERNAME:$PASSWORD" | chpasswd
+passwd -l root >/dev/null 2>&1 || true
+
+userdel -r rust >/dev/null 2>&1 || true
+rm -f /etc/casper.conf /etc/sudoers.d/90-rust-live
+rm -f /etc/lightdm/lightdm.conf.d/50-autologin.conf
+
+install -d /etc/lightdm/lightdm.conf.d
+cat > /etc/lightdm/lightdm.conf.d/50-autologin.conf <<EOF2
+[Seat:*]
+autologin-user=$USERNAME
+autologin-user-timeout=0
+user-session=xfce
+EOF2
+
+rm -f /etc/machine-id
+systemd-machine-id-setup >/dev/null
+
+# sisa-sisa pemasang tidak berguna di sistem terpasang
+rm -f /usr/share/applications/rustos-install.desktop
+for xml in /home/*/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml; do
+    [ -f "\$xml" ] || continue
+    python3 - "\$xml" <<'PYCLEAN'
+import re
+import sys
+
+path = sys.argv[1]
+text = open(path).read()
+text = re.sub(r'\s*<property name="plugin-9" type="string" value="launcher">.*?</property>\s*</property>', '', text, flags=re.S)
+text = re.sub(r'\s*<value type="int" value="9"/>', '', text)
+text = re.sub(r'\s*<value type="string" value="rustos-install.desktop"/>', '', text)
+open(path, 'w').write(text)
+PYCLEAN
+done
+
+cat > /etc/default/grub <<'GRUBCFG'
+GRUB_DEFAULT=0
+GRUB_TIMEOUT=3
+GRUB_DISTRIBUTOR="Rust OS Remix"
+GRUB_CMDLINE_LINUX_DEFAULT="quiet"
+GRUB_CMDLINE_LINUX="console=tty0 console=ttyS0,115200"
+GRUB_GFXMODE=auto
+GRUBCFG
+
+# initramfs memakai gzip seperti ISO (zstd tidak selalu ada)
+if [ -f /etc/initramfs-tools/initramfs.conf ]; then
+    sed -i 's/^COMPRESS=.*/COMPRESS=gzip/' /etc/initramfs-tools/initramfs.conf
+fi
+
+if [ ! -f /swapfile ]; then
+    fallocate -l 2G /swapfile
+    chmod 600 /swapfile
+    mkswap /swapfile >/dev/null
+    echo "/swapfile none swap sw 0 0" >> /etc/fstab
+fi
+
+if [ "$UEFI" = 1 ]; then
+    grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=RustOS --recheck
+else
+    grub-install --target=i386-pc --recheck "$DISK"
+fi
+update-grub
+update-initramfs -u -k all
+EOS
+chmod 0700 "$TARGET/tmp/rustos-setup.sh"
+
+log "memasang bootloader dan konfigurasi"
+if ! chroot "$TARGET" /bin/bash /tmp/rustos-setup.sh >>"$LOG" 2>&1; then
+    log "lihat $LOG untuk detail"
+    die "konfigurasi sistem gagal"
+fi
+rm -f "$TARGET/tmp/rustos-setup.sh"
+
+sync
+log "melepas mount"
+for dir in run sys proc dev/pts dev; do
+    umount -lf "$TARGET/$dir" 2>/dev/null || true
+done
+[ "$UEFI" = 1 ] && umount "$TARGET/boot/efi" 2>/dev/null || true
+umount "$TARGET" 2>/dev/null || true
+
+log "selesai. cabut media live lalu boot dari $DISK"
+log "masuk sebagai $USERNAME (autologin aktif)"

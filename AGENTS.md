@@ -47,7 +47,22 @@ cd rust-os
 - Ikon harus PNG: rootfs minimal tidak punya loader SVG gdk-pixbuf. Logo
   disediakan sebagai PNG (`assets/make-logo.py`) dan SVG.
 - Wallpaper disetel saat login lewat `/usr/local/bin/rustos-wallpaper`
-  (autostart), karena nama monitor berbeda tiap mesin.
+  (autostart), karena nama monitor berbeda tiap mesin. `xfdesktop` membuat
+  properti backdrop untuk monitor asli saat start dan **menimpa** nilai lama,
+  jadi skrip harus menunggu prosesnya hidup, baru menulis properti dan
+  `xfdesktop --reload`. Menulis properti sebelum `xfdesktop` jalan berakhir
+  dengan wallpaper default (`xfce-shapes.svg`, gambar tikus).
+- Pemasang permanen ada di `installer/` dan dipasang ke `/usr/local/bin`.
+  `grub-install` disediakan paket **`grub2-common`**, bukan `grub-common`
+  (nama paket yang mudah tertukar di Ubuntu 24.04).
+- Skrip yang ditulis ke dalam sistem terpasang lewat heredoc `<<EOS` tanpa
+  kutip: semua `$` milik skrip dalam harus di-escape (`\$xml`), kalau tidak
+  variabel di-expand oleh pemasang (`set -u` → "unbound variable"). Uji dengan
+  merender heredoc lalu `bash -n` hasilnya.
+- Uji pemasangan end-to-end: `truncate -s 12G disk.img`, boot ISO di QEMU
+  dengan disk itu, jalankan `rustos-install --auto /dev/vda ...`, lalu boot
+  ulang **tanpa** CD dan periksa `findmnt /`, `free -h`, dan satu berkas uji
+  yang harus bertahan setelah reboot.
 - `casper-md5check` dimatikan: ISO ini tidak membawa `md5sum.txt` ala Ubuntu.
 - ISO hasil ~1,2 GB karena `linux-firmware` penuh. Jangan tambahkan
   `--no-install-recommends` untuk paket yang butuh recommends (mis. driver

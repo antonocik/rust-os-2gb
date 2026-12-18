@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Install Rust OS
+Name[en]=Install Rust OS
+Comment=Salin sistem live ke disk dan pasang bootloader
+Comment[en]=Copy the live system to a disk and install the bootloader
+Exec=sudo /usr/local/bin/rustos-install --gui
+Icon=distributor-logo-rustos
+Terminal=false
+Categories=System;
+Keywords=install;setup;pasang;
