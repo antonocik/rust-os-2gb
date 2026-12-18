@@ -111,6 +111,19 @@ handler page fault, timer LAPIC, uptime TSC, keyboard PS/2, dan shell interaktif
 Ini OS terpisah — **bukan** Windows dan tidak bisa menjalankan aplikasi Windows.
 Detail lengkap, batasan, dan roadmap ada di [`rust-os/README.md`](rust-os/README.md).
 
+### Kalau yang Anda mau adalah Linux: `ubuntu-remix/`
+
+Versi kedua memakai **mesin Ubuntu 24.04** (bukan kernel sendiri) dengan tampilan
+ala Zorin OS: panel bawah, menu aplikasi, wallpaper gradien, tema Arc-Dark.
+ISO live 1,2 GB, idle ~400 MB di 2 GB RAM, dan bisa memasang aplikasi lewat `apt`.
+
+```bash
+cd ubuntu-remix
+sudo ./build.sh            # ISO di /workspace/build-ubuntu/rust-os-remix.iso
+```
+
+Detail: [`ubuntu-remix/README.md`](ubuntu-remix/README.md).
+
 ---
 
 ## 6. Setelah instalasi: ukur hasilnya

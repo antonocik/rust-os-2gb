@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Wallpaper Rust OS
+Comment=Terapkan wallpaper ke semua monitor
+Exec=/usr/local/bin/rustos-wallpaper
+Terminal=false
+Hidden=false
+X-GNOME-Autostart-enabled=true

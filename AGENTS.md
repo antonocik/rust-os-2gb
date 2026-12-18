@@ -4,6 +4,8 @@ Repo berisi dua hal:
 
 1. Toolkit Windows 11 ringan di root (lihat bagian "Struktur" di bawah).
 2. `rust-os/` — OS x86-64 sendiri, ditulis Rust `no_std`, boot lewat Limine.
+3. `ubuntu-remix/` — ISO live berbasis Ubuntu 24.04 (XFCE) dengan tampilan
+   ala Zorin OS, dibangun dengan debootstrap + squashfs + grub-mkrescue.
 
 Tidak ada binary Microsoft di repo ini.
 
@@ -29,6 +31,27 @@ cd rust-os
 ./scripts/boot-test.sh 2G max      # exit != 0 kalau ada pemeriksaan gagal
 ./scripts/boot-test.sh 512M max
 ```
+
+## Ubuntu Remix (`ubuntu-remix/`)
+
+- Butuh root: `sudo ./build.sh` (atau `bootstrap|install|customize|squashfs|iso`).
+  Direktori kerja `WORK` default `/workspace/build-ubuntu`, tidak masuk repo.
+- `02` dan `03` memount `dev`, `proc`, `sys` di chroot. Di container `sysfs`
+  sering ditolak; skrip harus tetap jalan tanpa itu (`|| echo "[warn] ..."`).
+- `policy-rc.d` mengembalikan 101 supaya service tidak menyala saat paket
+  dipasang di chroot.
+- Panel dan tema ditulis sebagai XML xfconf di `config/skel/`; jangan
+  mengandalkan klik manual karena tidak reproducible. Verifikasi dengan
+  tangkapan layar QEMU (`screendump`), karena `systemctl status` bisa hijau
+  padahal panel tidak tampil.
+- Ikon harus PNG: rootfs minimal tidak punya loader SVG gdk-pixbuf. Logo
+  disediakan sebagai PNG (`assets/make-logo.py`) dan SVG.
+- Wallpaper disetel saat login lewat `/usr/local/bin/rustos-wallpaper`
+  (autostart), karena nama monitor berbeda tiap mesin.
+- `casper-md5check` dimatikan: ISO ini tidak membawa `md5sum.txt` ala Ubuntu.
+- ISO hasil ~1,2 GB karena `linux-firmware` penuh. Jangan tambahkan
+  `--no-install-recommends` untuk paket yang butuh recommends (mis. driver
+  Xorg), cukup daftarkan eksplisit di `config/packages.list`.
 
 ## Rust OS (`rust-os/`)
 

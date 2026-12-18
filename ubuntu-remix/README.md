@@ -1,0 +1,144 @@
+# Rust OS Remix — Ubuntu 24.04 dengan tampilan ala Zorin OS
+
+ISO live berbasis **Ubuntu 24.04 LTS (noble)**, desktop XFCE yang ditata seperti
+Zorin OS: panel bawah dengan logo, menu aplikasi, wallpaper gradien gelap, tema
+Arc-Dark, ikon Papirus. Autologin, tanpa installer, tanpa akun online.
+
+![Desktop](docs/screenshots/desktop.png)
+
+Ini "mesin Ubuntu" yang Anda minta: semua paket, kernel, dan driver berasal dari
+arsip Ubuntu, jadi aplikasi Linux biasa bisa dipasang lewat `apt`. Bedanya dengan
+Ubuntu biasa hanya pada tampilan, paket bawaan, dan branding.
+
+## Isi
+
+| Menu aplikasi | Dua jendela terbuka |
+|---|---|
+| ![Menu](docs/screenshots/menu.png) | ![Jendela](docs/screenshots/windows.png) |
+
+## Angka nyata
+
+| Ukuran | Nilai |
+|---|---|
+| ISO | 1,2 GB (`1287327744` byte) |
+| RAM terpakai saat idle (XFCE, tanpa aplikasi) | 396 MiB dari 1,9 GiB |
+| RAM minimum yang diuji | 2 GB |
+| Boot di QEMU (emulasi penuh, tanpa KVM) | ~60–90 detik |
+| Kernel | 6.8.0-155-generic |
+
+Pada mesin 2 GB, sesi idle memakai ~400 MB, jadi masih ada ~1,5 GB untuk
+aplikasi. Zorin OS Lite (XFCE) memakai ~600–800 MB untuk hal yang sama.
+
+## Yang berbeda dari Ubuntu biasa
+
+- Panel bawah 42 px, tema gelap, tombol `Apps` dengan logo Rust OS
+  (whisker menu), pintasan Terminal / File Manager / Pengaturan, tasklist,
+  systray, dan jam + tanggal.
+- Wallpaper gradien gelap dibuat sendiri (`assets/make-wallpaper.py`), tema
+  Arc-Dark, ikon Papirus-Dark, font Ubuntu.
+- Autologin sebagai `rust` (kata sandi `rust`, `sudo` tanpa sandi). `root`
+  juga aktif dengan sandi `root` — ini sesi live, jangan dipakai untuk data
+  penting.
+- Tanpa snapd, tanpa telemetri, tanpa `ubuntu-advantage-tools`, tanpa
+  `casper-md5check` (pemeriksaan ISO dimatikan supaya tidak ada kegagalan
+  palsu saat boot).
+- `/etc/os-release` menyebut "Rust OS Remix 1.0 (Ubuntu 24.04 base)".
+
+## Build
+
+Butuh Linux dengan akses root, `debootstrap`, `squashfs-tools`, `xorriso`,
+`mtools`, dan GRUB (`grub-pc-bin`, `grub-efi-amd64-bin`).
+
+```bash
+sudo apt install debootstrap squashfs-tools xorriso mtools \
+                 grub-pc-bin grub-efi-amd64-bin ubuntu-keyring
+
+sudo ./build.sh                 # semua tahap, hasil di /workspace/build-ubuntu
+sudo ./build.sh bootstrap       # 1. debootstrap noble (minbase)
+sudo ./build.sh install         # 2. pasang paket desktop
+sudo ./build.sh customize       # 3. branding, user, tema, wallpaper, initramfs
+sudo ./build.sh squashfs        # 4. kernel + initrd + squashfs
+sudo ./build.sh iso             # 5. ISO hybrid BIOS+UEFI
+```
+
+`WORK=/path/lain ./build.sh` untuk memindahkan direktori kerja, `MIRROR=...`
+untuk memakai mirror lain.
+
+Waktu build: ~10–15 menit (unduhan ~800 MB, squashfs zstd, perakitan ISO).
+
+## Jalankan
+
+```bash
+qemu-system-x86_64 -m 2048 -cpu max -cdrom rust-os-remix.iso
+```
+
+Atau tulis ke USB:
+
+```bash
+sudo dd if=rust-os-remix.iso of=/dev/sdX bs=4M status=progress conv=fsync
+```
+
+Menu GRUB menyediakan tiga entri: live normal, `nomodeset` untuk GPU bermasalah,
+dan mode teks.
+
+## Struktur
+
+```
+build.sh                     # orkestrasi lima tahap
+scripts/01-bootstrap.sh      # debootstrap noble minbase
+scripts/02-install.sh        # apt install di chroot (mount dev/proc/sys)
+scripts/03-customize.sh      # branding, user, lightdm, XFCE, wallpaper, initramfs
+scripts/04-squashfs.sh       # vmlinuz + initrd ke /casper, squashfs zstd
+scripts/05-iso.sh            # grub.cfg, .disk/info, grub-mkrescue
+config/packages.list         # daftar paket (tanpa recommends)
+config/sources.list          # main/restricted/universe/multiverse
+config/os-release            # branding
+config/casper.conf           # user live
+config/lightdm-autologin.conf
+config/skel/.config/...      # panel, tema, wallpaper, autostart (XFCE)
+config/logo-rustos.svg       # logo (SVG)
+assets/make-wallpaper.py     # wallpaper 1920x1080 tanpa dependensi
+assets/make-logo.py          # ikon PNG 48/128 px tanpa dependensi
+```
+
+## Catatan teknis
+
+- **Panel XFCE ditulis sebagai XML xfconf** (`config/skel/.../xfce4-panel.xml`)
+  supaya konfigurasi reproducible, bukan hasil klik manual. Kalau XML rusak,
+  panel tidak muncul — verifikasi dengan tangkapan layar QEMU, bukan hanya
+  `systemctl status`.
+- **Wallpaper butuh penanganan khusus**: nama monitor berbeda tiap mesin, jadi
+  `/usr/local/bin/rustos-wallpaper` dijalankan dari autostart dan menyetel
+  properti `last-image` untuk semua monitor yang dilaporkan `xfconf-query`.
+- **Ikon harus PNG**: rootfs minimal tidak punya loader SVG gdk-pixbuf, jadi
+  `librsvg2-common` masuk daftar paket dan logo juga disediakan sebagai PNG.
+- **`casper-md5check` dimatikan**: ISO ini tidak membawa `md5sum.txt` ala
+  Ubuntu, jadi pemeriksaan itu selalu gagal dan menakut-nakuti pengguna.
+- **Mount di chroot bersifat opsional**: `02` dan `03` mencoba `dev`, `proc`,
+  `sys`; kalau container tidak mengizinkan (mis. `sysfs`), tahap tetap jalan.
+- **`policy-rc.d` mengembalikan 101** supaya service tidak menyala saat paket
+  dipasang di chroot.
+
+## Batasan
+
+- Sesi **live saja**: tidak ada installer, tidak ada penyimpanan permanen.
+  Setiap reboot kembali bersih. Untuk memasang permanen, boot ISO Ubuntu resmi
+  atau tambahkan `ubiquity`/`calamares` sendiri.
+- Tanpa persistence dan tanpa enkripsi.
+- Desktop ini tiruan tata letak Zorin, bukan Zorin OS. Untuk Zorin asli:
+  <https://zorin.com/os/>.
+- ISO 1,2 GB karena membawa `linux-firmware` penuh (651 MB) supaya Wi-Fi dan
+  GPU lama tetap jalan. Kalau butuh ISO kecil, hapus `linux-firmware` dari
+  daftar paket — turun ke ~800 MB, tetapi Wi-Fi/GPU tertentu tidak lagi bekerja.
+
+## Hubungan dengan `rust-os/`
+
+Repo ini punya dua OS, pilih sesuai kebutuhan:
+
+| | `rust-os/` (kernel sendiri) | `ubuntu-remix/` (ini) |
+|---|---|---|
+| Dasar | Rust `no_std` dari nol | Ubuntu 24.04 |
+| ISO | 848 KB | 1,2 GB |
+| Aplikasi | tidak ada | seluruh repo Ubuntu (`apt`) |
+| RAM | 512 MB–2 GB | 2 GB |
+| Kegunaan | belajar OS, demo | dipakai sehari-hari |
