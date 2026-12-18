@@ -47,6 +47,18 @@ cd rust-os
   Karena itu timer memakai x2APIC (MSR) dan keyboard di-polling.
 - Setiap perubahan pada boot path harus diverifikasi dengan
   `./scripts/boot-test.sh`, bukan hanya `cargo build`.
+- Urutan init di `main.rs` penting: **heap dulu, baru konsol**. Konsol
+  menyimpan isinya sebagai `Vec<Cell>` (grid 80x24); kalau `console::init()`
+  dipanggil sebelum `allocator::init()`, alokasi gagal dan konsol jadi 0x0
+  (hanya serial yang jalan).
+- Desktop menggambar ke backbuffer 4 MB (`surface.rs`) lalu satu blit ke
+  framebuffer (`framebuffer::Display::blit`). Jangan menggambar langsung ke
+  framebuffer untuk elemen yang bergerak — sisa gambar tidak akan terhapus.
+- `mouse::poll()` menyedot semua byte controller PS/2: byte keyboard
+  diteruskan ke `keyboard::handle_scancode`, byte mouse dirakit jadi paket.
+  Jangan menambah pembacaan port 0x60 di tempat lain.
+- Perubahan GUI tidak terlihat di `boot-test.sh` (hanya serial). Verifikasi
+  dengan QEMU + `screendump` lewat monitor socket, lalu lihat PNG-nya.
 - Dokumentasi dan komentar dalam bahasa Indonesia.
 
 Skrip hanya berjalan penuh di Windows; di Linux tidak ada `Get-CimInstance`, `Get-AppxPackage`, atau provider registry. Karena itu setiap fungsi baru harus bisa diuji dengan stub.

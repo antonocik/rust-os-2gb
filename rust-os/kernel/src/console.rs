@@ -1,54 +1,73 @@
-//! Konsol teks di atas framebuffer, dicerminkan ke serial.
+//! Konsol teks berbasis grid karakter.
 //!
-//! Glyph 8x8 dari crate `font8x8`, diskalakan 2x supaya terbaca di layar
-//! resolusi tinggi. 80x50 karakter pada 1280x800.
+//! Konsol tidak lagi menggambar langsung ke framebuffer: isinya disimpan
+//! sebagai sel karakter, lalu desktop (jendela Terminal) yang merendernya.
+//! Semua output tetap dicerminkan ke serial COM1.
 
+use alloc::vec::Vec;
 use core::fmt::{self, Write};
-use font8x8::UnicodeFonts;
 use spin::Mutex;
 
-use crate::framebuffer::{Color, Display};
+use crate::framebuffer::Color;
 use crate::serial;
+use crate::surface::Surface;
 
-const GLYPH_W: usize = 8;
-const GLYPH_H: usize = 8;
-const SCALE: usize = 2;
-const CELL_W: usize = GLYPH_W * SCALE;
-const LINE_SPACING: usize = 6;
-const CELL_H: usize = GLYPH_H * SCALE + LINE_SPACING;
-const MARGIN_X: usize = 8;
-const MARGIN_Y: usize = 8;
+pub const TERM_COLS: usize = 80;
+pub const TERM_ROWS: usize = 24;
+pub const CELL_W: i32 = 8;
+pub const CELL_H: i32 = 14;
+
+#[derive(Clone, Copy)]
+pub struct Cell {
+    pub ch: u8,
+    pub fg: Color,
+    pub bg: Color,
+}
+
+const EMPTY: Cell = Cell {
+    ch: b' ',
+    fg: Color::WHITE,
+    bg: Color::DARK,
+};
 
 pub struct Console {
-    display: Option<Display>,
+    cells: Vec<Cell>,
     cols: usize,
     rows: usize,
     x: usize,
     y: usize,
     fg: Color,
     bg: Color,
+    framebuffer: bool,
 }
 
 impl Console {
     pub const fn new() -> Self {
         Self {
-            display: None,
+            cells: Vec::new(),
             cols: 0,
             rows: 0,
             x: 0,
             y: 0,
             fg: Color::WHITE,
             bg: Color::DARK,
+            framebuffer: false,
         }
     }
 
-    pub fn attach(&mut self, mut display: Display) {
-        display.clear(self.bg);
-        self.cols = display.width.saturating_sub(MARGIN_X * 2) / CELL_W;
-        self.rows = display.height.saturating_sub(MARGIN_Y * 2) / CELL_H;
-        self.display = Some(display);
+    pub fn attach(&mut self, cols: usize, rows: usize, framebuffer: bool) {
+        self.cols = cols;
+        self.rows = rows;
+        self.framebuffer = framebuffer;
         self.x = 0;
         self.y = 0;
+        self.cells.clear();
+        if self.cells.try_reserve_exact(cols * rows).is_ok() {
+            self.cells.resize(cols * rows, EMPTY);
+        } else {
+            self.cols = 0;
+            self.rows = 0;
+        }
     }
 
     pub fn set_color(&mut self, fg: Color) {
@@ -59,37 +78,34 @@ impl Console {
         (self.cols, self.rows)
     }
 
-    fn draw_char(&mut self, ch: char, col: usize, row: usize) {
-        let glyph = font8x8::BASIC_FONTS.get(ch).or_else(|| font8x8::BASIC_FONTS.get('?'));
-        let Some(bitmap) = glyph else { return };
+    pub fn has_framebuffer(&self) -> bool {
+        self.framebuffer
+    }
 
-        let x0 = MARGIN_X + col * CELL_W;
-        let y0 = MARGIN_Y + row * CELL_H;
-        let (fg, bg) = (self.fg, self.bg);
-        let Some(display) = self.display.as_mut() else { return };
-
-        for (gy, bits) in bitmap.iter().enumerate() {
-            for gx in 0..GLYPH_W {
-                let on = (bits >> gx) & 1 == 1;
-                let color = if on { fg } else { bg };
-                for sy in 0..SCALE {
-                    for sx in 0..SCALE {
-                        display.put_pixel(x0 + gx * SCALE + sx, y0 + gy * SCALE + sy, color);
-                    }
-                }
-            }
+    fn cell_mut(&mut self, col: usize, row: usize) -> Option<&mut Cell> {
+        if col >= self.cols || row >= self.rows {
+            return None;
         }
+        self.cells.get_mut(row * self.cols + col)
     }
 
     fn newline(&mut self) {
         self.x = 0;
         self.y += 1;
-        if self.y >= self.rows {
-            if let Some(display) = self.display.as_mut() {
-                display.scroll_up(CELL_H);
-            }
-            self.y = self.rows.saturating_sub(1);
+        if self.y >= self.rows && self.rows > 0 {
+            self.scroll();
+            self.y = self.rows - 1;
         }
+    }
+
+    fn scroll(&mut self) {
+        if self.cols == 0 || self.rows < 2 {
+            return;
+        }
+        let line = self.cols;
+        self.cells.copy_within(line..line * self.rows, 0);
+        let start = line * (self.rows - 1);
+        self.cells[start..start + line].fill(EMPTY);
     }
 
     pub fn write_byte(&mut self, byte: u8) {
@@ -99,15 +115,23 @@ impl Console {
             0x08 => {
                 if self.x > 0 {
                     self.x -= 1;
-                    self.draw_char(' ', self.x, self.y);
+                    let (col, row) = (self.x, self.y);
+                    if let Some(cell) = self.cell_mut(col, row) {
+                        cell.ch = b' ';
+                    }
                 }
             }
             _ => {
-                let ch = if byte.is_ascii() { byte as char } else { '?' };
+                let ch = if (0x20..0x7F).contains(&byte) { byte } else { b'?' };
                 if self.x >= self.cols {
                     self.newline();
                 }
-                self.draw_char(ch, self.x, self.y);
+                let (col, row, fg, bg) = (self.x, self.y, self.fg, self.bg);
+                if let Some(cell) = self.cell_mut(col, row) {
+                    cell.ch = ch;
+                    cell.fg = fg;
+                    cell.bg = bg;
+                }
                 self.x += 1;
             }
         }
@@ -120,11 +144,32 @@ impl Console {
     }
 
     pub fn clear(&mut self) {
-        if let Some(display) = self.display.as_mut() {
-            display.clear(self.bg);
-        }
+        self.cells.fill(EMPTY);
         self.x = 0;
         self.y = 0;
+    }
+
+    /// Menggambar isi konsol ke backbuffer pada posisi tertentu.
+    pub fn render(&self, surface: &mut Surface, x0: i32, y0: i32, scale: i32) {
+        let cell_w = CELL_W * scale;
+        let cell_h = CELL_H * scale;
+        for row in 0..self.rows {
+            for col in 0..self.cols {
+                let Some(cell) = self.cells.get(row * self.cols + col) else {
+                    continue;
+                };
+                let x = x0 + col as i32 * cell_w;
+                let y = y0 + row as i32 * cell_h;
+                surface.fill_rect(x, y, cell_w, cell_h, cell.bg);
+                if cell.ch != b' ' {
+                    surface.draw_char(x, y, cell.ch as char, cell.fg, scale);
+                }
+            }
+        }
+
+        let cursor_x = x0 + self.x as i32 * cell_w;
+        let cursor_y = y0 + self.y as i32 * cell_h + cell_h - 2;
+        surface.fill_rect(cursor_x, cursor_y, cell_w, 2, Color::GREY);
     }
 }
 
@@ -138,15 +183,8 @@ impl Write for Console {
 pub static CONSOLE: Mutex<Console> = Mutex::new(Console::new());
 
 pub fn init() {
-    match crate::limine::framebuffer().and_then(Display::from_limine) {
-        Some(display) => CONSOLE.lock().attach(display),
-        None => {
-            // Tanpa framebuffer (mis. boot headless), serial tetap jadi konsol.
-            let mut console = CONSOLE.lock();
-            console.cols = 80;
-            console.rows = 50;
-        }
-    }
+    let framebuffer = crate::limine::framebuffer().is_some();
+    CONSOLE.lock().attach(TERM_COLS, TERM_ROWS, framebuffer);
 }
 
 pub fn size() -> (usize, usize) {
@@ -154,7 +192,7 @@ pub fn size() -> (usize, usize) {
 }
 
 pub fn has_framebuffer() -> bool {
-    CONSOLE.lock().display.is_some()
+    CONSOLE.lock().has_framebuffer()
 }
 
 pub fn set_color(color: Color) {
@@ -163,6 +201,10 @@ pub fn set_color(color: Color) {
 
 pub fn clear() {
     CONSOLE.lock().clear();
+}
+
+pub fn render(surface: &mut Surface, x0: i32, y0: i32, scale: i32) {
+    CONSOLE.lock().render(surface, x0, y0, scale);
 }
 
 pub fn _print(args: fmt::Arguments) {

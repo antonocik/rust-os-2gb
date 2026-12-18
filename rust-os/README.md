@@ -1,40 +1,84 @@
-# Rust OS — OS kecil berbahasa Rust untuk mesin RAM kecil
+# Rust OS — OS kecil berbahasa Rust dengan desktop bergaya Zorin OS
+
+![Desktop Rust OS](docs/screenshots/desktop.png)
 
 Kernel x86-64 yang ditulis dari nol dengan Rust (`no_std`), boot lewat
-[Limine](https://github.com/limine-bootloader/limine), dan berjalan nyata di QEMU
-maupun PC biasa. Dibuat karena permintaan "OS yang jalan di RAM 2 GB dengan ISO
-kecil" tidak mungkin dipenuhi dengan Windows 11 — Windows 11 x64 saja sudah
-memakai 2,5–3,5 GB saat idle, dan ISO-nya milik Microsoft.
+[Limine](https://github.com/limine-bootloader/limine), plus desktop grafis:
+panel bawah dengan jam, app grid, jendela yang bisa digeser dan ditutup, kursor
+mouse, serta tema terang/gelap dengan pilihan warna aksen.
 
-Ini **bukan** Windows dan tidak bisa menjalankan aplikasi Windows. Ini OS
-sendiri: boot, kelola memori, tangani interrupt, dan punya shell.
+Jalan di RAM 2 GB (diuji juga di 512 MB). ISO BIOS saja 848 KB.
+
+Ini **bukan** Windows dan **bukan** Zorin OS: tidak ada satu baris pun kode
+Ubuntu/GNOME di sini. Ini kernel sendiri dengan desktop tiruan, jadi tidak bisa
+menjalankan aplikasi Windows/Linux.
+
+## Zorin OS: apa yang bisa dan tidak bisa ditiru
+
+| Zorin OS | Rust OS |
+|---|---|
+| Distro Ubuntu + GNOME + Zorin Desktop | kernel sendiri (`no_std`), tanpa userspace |
+| Panel bawah, app grid, tema, aksen warna | ada, digambar langsung ke framebuffer |
+| Jendela, drag, fokus, tombol tutup | ada, dikelola window manager mini |
+| Ribuan aplikasi (apt, Flatpak, Snap) | tidak ada aplikasi pihak ketiga |
+| ISO ~2,6 GB, RAM 2 GB (Core) / 512 MB (Lite) | ISO 848 KB, RAM 512 MB–2 GB |
+
+Kalau yang dicari adalah Zorin OS asli, ambil dari <https://zorin.com/os/>.
+Kalau yang dicari OS kecil yang *terlihat* seperti itu, ini dia.
+
+## Desktop
+
+| App grid | Pengaturan tampilan |
+|---|---|
+| ![App grid](docs/screenshots/launcher.png) | ![Pengaturan](docs/screenshots/settings.png) |
+
+| Tema terang | Aksen ungu + wallpaper Senja |
+|---|---|
+| ![Tema terang](docs/screenshots/light.png) | ![Aksen ungu](docs/screenshots/theme-purple.png) |
+
+- **Panel bawah**: tombol `Apps`, pintasan Terminal / Sistem / Tampilan /
+  Tentang, jam dari RTC CMOS, tanggal, dan uptime.
+- **App grid**: klik `Apps` atau tekan `Esc` untuk menutup.
+- **Jendela**: geser lewat title bar, klik untuk fokus, tombol `x` untuk
+  menutup. Jendela yang terakhir difokus tampil di atas.
+- **Pengaturan tampilan**: tema Gelap/Terang, 5 warna aksen, 3 wallpaper —
+  langsung diterapkan.
+- **Terminal**: shell yang sama dengan mode teks, dirender di dalam jendela.
+- **Keyboard**: ketikan masuk ke jendela terminal yang aktif. Tekan `` ` ``
+  untuk membuka/memfokuskan terminal.
 
 ## Angka nyata
 
 | Artefak | Ukuran |
 |---|---|
-| Kernel ELF (`rust-os`) | 82 KB |
-| ISO BIOS saja | **828 KB** |
+| Kernel ELF (`rust-os`) | 102 KB |
+| ISO BIOS saja | **848 KB** |
 | ISO BIOS + UEFI | 4,3 MB (3 MB di antaranya image El Torito UEFI bawaan Limine) |
 
 | Uji | Hasil |
 |---|---|
-| RAM 2 GB | boot + shell jalan, heap 16 MB, semua perintah OK |
-| RAM 512 MB | boot + shell jalan, semua perintah OK |
-| Timer | LAPIC ~100 Hz (dikalibrasi otomatis) |
+| RAM 2 GB | desktop + shell jalan, 9/9 pemeriksaan boot lulus |
+| RAM 512 MB | desktop + shell jalan, 9/9 pemeriksaan boot lulus |
+| Tanpa framebuffer (`-vga none`) | jatuh ke mode teks serial, shell tetap jalan |
+| Timer | LAPIC ~100 Hz (dikalibrasi otomatis), uptime dari TSC |
 | Page fault | handler melaporkan CR2/RIP/RSP lalu halt |
+| Mouse & keyboard PS/2 | klik, drag, fokus, tombol tutup, ketik di terminal |
 
 ## Fitur
 
 - **Boot**: Limine (base revision 5), BIOS dan UEFI, ISO hybrid.
-- **Konsol**: framebuffer linear (32/24/16 bpp) dengan font 8×8 diskalakan 2×,
-  dicerminkan ke serial COM1 115200 8N1.
-- **Memori**: ringkasan memory map, heap 16 MiB diambil dari region *usable*
-  terbesar dan diakses lewat HHDM, allocator `linked_list_allocator`.
+- **Grafis**: backbuffer 32-bit, gradien wallpaper, alpha blending, glyph 8×8
+  dari `font8x8`, kursor mouse dua warna, blit cepat (memcpy per baris).
+- **Desktop**: window manager mini (z-order, fokus, drag, tutup), panel, app
+  grid, jam RTC, tema terang/gelap, aksen warna.
+- **Memori**: ringkasan memory map, heap 16 MiB dari region *usable* terbesar
+  lewat HHDM, allocator `linked_list_allocator`. Backbuffer 4 MB diambil dari
+  heap yang sama.
 - **CPU**: GDT + TSS, IDT, handler page fault / GPF / invalid opcode /
-  double fault (dengan IST), timer LAPIC lewat x2APIC, uptime dari TSC.
-- **Input**: keyboard PS/2 (polling) dan serial COM1, dengan line editing
-  (backspace, echo).
+  double fault (IST), timer LAPIC lewat x2APIC.
+- **Input**: keyboard PS/2 dan mouse PS/2 (polling), plus serial COM1.
+- **Konsol**: grid karakter 80×24 yang dirender ke jendela Terminal dan
+  dicerminkan ke serial 115200 8N1.
 - **Shell**: `help`, `info`, `mem`, `map`, `cpu`, `uptime`, `alloc`, `release`,
   `echo`, `clear`, `crash`, `reboot`, `halt`.
 
@@ -49,16 +93,16 @@ sudo apt install qemu-system-x86 xorriso mtools build-essential curl
 ```
 
 `rust-toolchain.toml` sudah mengunci channel nightly dan target, jadi `cargo`
-akan memakai toolchain yang benar otomatis.
+memakai toolchain yang benar otomatis.
 
 ## Build
 
 ```bash
 cd rust-os
 
-./scripts/fetch-limine.sh      # unduh Limine 12.12.0 + build tool bios-install
-./scripts/build-iso.sh         # ISO BIOS + UEFI  -> build/rust-os.iso
-./scripts/build-iso.sh --bios-only   # ISO BIOS saja (~828 KB)
+./scripts/fetch-limine.sh            # unduh Limine 12.12.0 + build tool bios-install
+./scripts/build-iso.sh               # ISO BIOS + UEFI -> build/rust-os.iso
+./scripts/build-iso.sh --bios-only   # ISO BIOS saja (~848 KB)
 ```
 
 ## Jalankan
@@ -69,18 +113,18 @@ MEM=512M ./scripts/run-qemu.sh        # uji di RAM lebih kecil
 DISPLAY=none ./scripts/run-qemu.sh    # headless, konsol di serial
 ```
 
-Di QEMU, keyboard masuk ke jendela QEMU (PS/2). Kalau memakai `DISPLAY=none`,
-ketik perintah di terminal — input serial dibaca shell.
+Di QEMU, klik di dalam jendela supaya mouse dan keyboard masuk ke guest.
 
 ## Uji otomatis
 
 ```bash
-./scripts/boot-test.sh 2G max     # boot headless, kirim perintah, periksa output
+./scripts/boot-test.sh 2G max
 ./scripts/boot-test.sh 512M max
 ```
 
-Skrip mengembalikan status ≠ 0 kalau ada pemeriksaan yang gagal, dan mencetak
-seluruh output serial saat gagal.
+Skrip boot headless, mengirim perintah lewat serial, memeriksa 9 hal (termasuk
+allocator), dan mengembalikan status ≠ 0 kalau ada yang gagal. Output serial
+lengkap dicetak saat gagal.
 
 ## Struktur
 
@@ -89,13 +133,18 @@ Cargo.toml                 # workspace + profil rilis (LTO, opt-level=z, strip)
 rust-toolchain.toml        # nightly + target x86_64-unknown-none
 .cargo/config.toml         # target default
 limine.conf                # entri boot
+docs/screenshots/          # tangkapan layar desktop
 kernel/
   build.rs                 # meneruskan linker.ld ke linker
   linker.ld                # higher-half 0xffffffff80000000 + section request
-  src/main.rs              # entry point, panic handler
+  src/main.rs              # entry point, urutan init, panic handler
   src/limine.rs            # protokol Limine: request/response, HHDM, memmap
-  src/framebuffer.rs       # tulis pixel, fill, scroll
-  src/console.rs           # konsol teks + font + cermin ke serial
+  src/framebuffer.rs       # Display: put_pixel, fill, scroll, blit backbuffer
+  src/surface.rs           # backbuffer: rect, gradien, alpha, lingkaran, teks
+  src/gui.rs               # desktop: wallpaper, panel, app grid, jendela, tema
+  src/mouse.rs             # PS/2 mouse (port AUX, polling) + paket 3 byte
+  src/rtc.rs               # jam/tanggal CMOS
+  src/console.rs           # grid karakter 80x24 + cermin ke serial
   src/serial.rs            # driver 16550 (COM1)
   src/memory.rs            # ringkasan dan tabel memory map
   src/allocator.rs         # heap dari region usable + HHDM
@@ -104,7 +153,7 @@ kernel/
   src/apic.rs              # x2APIC: ID, EOI, LVT timer (via MSR)
   src/timer.rs             # kalibrasi TSC + uptime
   src/keyboard.rs          # PS/2 scancode set 1 + antrian SPSC
-  src/shell.rs             # shell interaktif
+  src/shell.rs             # shell (dipakai desktop dan mode teks)
 scripts/                   # fetch-limine, build-iso, run-qemu, boot-test
 ```
 
@@ -113,18 +162,29 @@ scripts/                   # fetch-limine, build-iso, run-qemu, boot-test
 - **Request Limine ditaruh di section sendiri** (`.limine_reqs_start`,
   `.limine_reqs`, `.limine_reqs_end`) dan diurutkan lewat linker script.
   Bootloader berhenti memindai saat menemukan *end marker*; kalau urutannya
-  acak (seperti kalau dibiarkan ke rustc), tag base revision tidak terbaca dan
-  protokol turun ke revisi 0.
+  acak, tag base revision tidak terbaca dan protokol turun ke revisi 0.
 - **Heap tidak memakai array statis besar.** Array `.bss` 16 MB membuat file
   ELF (dan ISO) ikut membengkak, jadi heap diambil dari memory map saat runtime.
+- **Konsol butuh heap**, karena isinya disimpan sebagai grid sel karakter
+  (`Vec<Cell>`). Urutan init di `main.rs` karena itu: heap → konsol → banner.
+  Kalau heap belum siap, konsol jatuh ke mode serial saja (0×0 karakter).
+- **Semua komposisi lewat backbuffer** (4 MB, `Vec<u32>`), lalu satu blit ke
+  framebuffer. Tanpa ini, jendela yang digeser meninggalkan sisa dan kursor
+  berkedip. Kursor digambar langsung ke framebuffer setelah blit sehingga
+  otomatis terhapus pada frame berikutnya.
 - **Timer memakai x2APIC, bukan PIC/PIT.** Limine mem-mask semua entri IOAPIC
   dan HHDM tidak memetakan halaman MMIO LAPIC/IOAPIC, jadi jalur klasik
-  PIC → IOAPIC tidak bisa dipakai tanpa membuat page table sendiri. x2APIC
-  mengekspos ID, EOI, dan LVT timer sebagai MSR sehingga tidak perlu MMIO.
-- **Keyboard di-polling, bukan IRQ1.** Alasannya sama: IRQ1 butuh IOAPIC.
-  Konsekuensinya tidak ada key-release asinkron; untuk shell itu cukup.
+  PIC → IOAPIC tidak bisa dipakai tanpa page table sendiri.
+- **Keyboard dan mouse di-polling, bukan IRQ1/IRQ12.** Alasannya sama: IRQ
+  butuh IOAPIC. Konsekuensinya tidak ada event asinkron; loop desktop memanggil
+  `mouse::poll()` yang juga menyedot byte keyboard dari controller.
+- **Mouse memakai protokol 3 byte** (flag, dx, dy) dengan sign bit di byte
+  pertama; paket dengan bit overflow dibuang supaya kursor tidak melompat.
+- **Jam diambil dari RTC CMOS** (BCD, mode 12/24 jam), bukan dari uptime,
+  supaya panel menampilkan waktu nyata. Kalau RTC tidak terbaca, panel jatuh
+  ke jam uptime.
 - **Frekuensi timer dikalibrasi sendiri** saat boot (200 ms terhadap TSC),
-  karena clock LAPIC berbeda-beda antar CPU. Uptime sendiri dari TSC.
+  karena clock LAPIC berbeda-beda antar CPU.
 
 ## Batasan (jujur)
 
@@ -132,17 +192,19 @@ scripts/                   # fetch-limine, build-iso, run-qemu, boot-test
   di ring 0 tanpa isolasi.
 - Belum ada paging buatan sendiri; memakai page table dari bootloader. Karena
   itu MMIO (IOAPIC, LAPIC xAPIC, GPU) belum bisa disentuh.
+- Desktop ini bukan Zorin OS: tidak ada GTK/GNOME, tidak ada aplikasi pihak
+  ketiga, tidak ada multi-monitor, dan tidak ada penyimpanan pengaturan
+  (tema kembali ke awal setiap reboot).
 - Hanya x86-64, hanya boot lewat Limine.
 - Tidak ada penyimpanan persisten: setiap reboot kembali bersih.
-- Tidak bisa menjalankan aplikasi Windows/Linux. Untuk "PC 2 GB yang bisa
-  dipakai kerja", pakai Windows 10 IoT LTSC atau distro Linux ringan; lihat
-  `../README.md`.
 
 ## Rencana lanjutan
 
-1. Page table sendiri (`x86_64::structures::paging`) → bisa memetakan MMIO,
-   lalu IOAPIC dan IRQ keyboard.
-2. Alokator frame fisik + `alloc` untuk pemetaan dinamis.
-3. Userspace minimal (ring 3, `syscall`, ELF loader).
-4. Driver penyimpanan (ATA/AHCI) + filesystem sederhana.
-5. Dukungan serial input sebagai konsol utama untuk server headless.
+1. Page table sendiri (`x86_64::structures::paging`) → MMIO, lalu IOAPIC dan
+   IRQ keyboard/mouse.
+2. Alokator frame fisik + pemetaan dinamis, supaya backbuffer tidak lagi
+   bergantung pada satu region.
+3. Driver penyimpanan (ATA/AHCI) + filesystem sederhana → simpan tema dan file.
+4. Userspace minimal (ring 3, `syscall`, ELF loader).
+5. Aplikasi desktop tambahan: editor teks, penampil gambar, monitor sistem
+   dengan grafik.

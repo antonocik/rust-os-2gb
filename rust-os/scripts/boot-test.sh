@@ -39,7 +39,8 @@ check "Heap kernel"
 check "Timer LAPIC   : aktif"
 check "Shell siap"
 check "Perintah yang tersedia"
-check "Heap terpakai : 256 KiB"
+check "alokasi 256 KiB ok"
+check "Alokasi uji   : 1 blok"
 check "membebaskan 1 blok"
 
 if [ "$failures" -ne 0 ]; then

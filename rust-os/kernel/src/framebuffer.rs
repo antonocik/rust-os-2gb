@@ -21,6 +21,16 @@ impl Color {
     pub const fn rgb(r: u8, g: u8, b: u8) -> Self {
         Self { r, g, b }
     }
+
+    /// Interpolasi linear `t` = 0 -> self, 255 -> other.
+    pub const fn lerp(self, other: Color, t: u8) -> Color {
+        let t = t as u32;
+        let inv = 255 - t;
+        let r = ((self.r as u32) * inv + (other.r as u32) * t) / 255;
+        let g = ((self.g as u32) * inv + (other.g as u32) * t) / 255;
+        let b = ((self.b as u32) * inv + (other.b as u32) * t) / 255;
+        Color::rgb(r as u8, g as u8, b as u8)
+    }
 }
 
 pub struct Display {
@@ -100,29 +110,48 @@ impl Display {
         }
     }
 
-    pub fn fill_rect(&mut self, x: usize, y: usize, w: usize, h: usize, color: Color) {
-        for dy in 0..h {
-            for dx in 0..w {
-                self.put_pixel(x + dx, y + dy, color);
+    fn is_packed_rgb(&self) -> bool {
+        self.bpp == 32
+            && self.red_shift == 16
+            && self.red_size == 8
+            && self.green_shift == 8
+            && self.green_size == 8
+            && self.blue_shift == 0
+            && self.blue_size == 8
+    }
+
+    /// Menyalin backbuffer kanonik 0x00RRGGBB ke framebuffer.
+    pub fn blit(&mut self, pixels: &[u32], width: usize, height: usize) {
+        let copy_w = width.min(self.width);
+        let copy_h = height.min(self.height);
+        if copy_w == 0 || copy_h == 0 || pixels.len() < width * height {
+            return;
+        }
+        if self.is_packed_rgb() {
+            let stride = self.pitch / 4;
+            let destination = self.address as *mut u32;
+            for row in 0..copy_h {
+                unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        pixels.as_ptr().add(row * width),
+                        destination.add(row * stride),
+                        copy_w,
+                    );
+                }
+            }
+            return;
+        }
+        for row in 0..copy_h {
+            for col in 0..copy_w {
+                let pixel = pixels[row * width + col];
+                let color = Color::rgb(
+                    ((pixel >> 16) & 0xFF) as u8,
+                    ((pixel >> 8) & 0xFF) as u8,
+                    (pixel & 0xFF) as u8,
+                );
+                self.put_pixel(col, row, color);
             }
         }
     }
 
-    pub fn clear(&mut self, color: Color) {
-        let (w, h) = (self.width, self.height);
-        self.fill_rect(0, 0, w, h, color);
-    }
-
-    /// Menggeser seluruh layar ke atas sebanyak `rows` baris piksel.
-    pub fn scroll_up(&mut self, rows: usize) {
-        if rows == 0 || rows >= self.height {
-            return;
-        }
-        let shift = rows * self.pitch;
-        let total = (self.height - rows) * self.pitch;
-        unsafe {
-            core::ptr::copy(self.address.add(shift), self.address, total);
-            core::ptr::write_bytes(self.address.add(total), 0, self.height * self.pitch - total);
-        }
-    }
 }

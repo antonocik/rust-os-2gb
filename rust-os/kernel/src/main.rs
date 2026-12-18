@@ -1,7 +1,7 @@
 //! Rust OS — kernel x86-64 minimal yang boot lewat protokol Limine.
 //!
-//! Isi: konsol framebuffer + serial, GDT/TSS, IDT, PIC/PIT, keyboard PS/2,
-//! heap kernel, dan shell interaktif.
+//! Isi: desktop grafis (panel, jendela, mouse), konsol teks + serial, GDT/TSS,
+//! IDT, timer LAPIC, keyboard PS/2, heap kernel, dan shell interaktif.
 
 #![no_std]
 #![no_main]
@@ -15,11 +15,15 @@ mod apic;
 mod console;
 mod framebuffer;
 mod gdt;
+mod gui;
 mod interrupts;
 mod keyboard;
 mod limine;
 mod memory;
+mod mouse;
+mod rtc;
 mod serial;
+mod surface;
 mod timer;
 mod shell;
 
@@ -34,22 +38,24 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub extern "C" fn _start() -> ! {
     limine::keep_alive();
     serial::init();
+
+    if !limine::base_revision().is_supported() {
+        serial::write_str_unlocked("Bootloader tidak mendukung base revision 5 (dilaporkan: ");
+        serial::write_hex_unlocked(limine::base_revision().loaded() as u64);
+        serial::write_str_unlocked(").\n");
+        halt();
+    }
+
+    // Konsol butuh heap (grid karakter disimpan di Vec), jadi init heap dulu.
+    let heap_ok = allocator::init();
     console::init();
 
     println!();
     println!("  Rust OS {VERSION}   |   x86-64   |   boot protocol: Limine");
     println!("  ------------------------------------------------------------");
 
-    if !limine::base_revision().is_supported() {
-        println!(
-            "Bootloader tidak mendukung base revision 5 (dilaporkan: {}).",
-            limine::base_revision().loaded()
-        );
-        halt();
-    }
-
     memory::print_summary();
-    if allocator::init() {
+    if heap_ok {
         println!(
             "Heap kernel   : {} KiB (region usable + HHDM)",
             allocator::size() / 1024
@@ -78,9 +84,10 @@ pub extern "C" fn _start() -> ! {
         println!("Timer LAPIC   : tidak tersedia (x2APIC tidak didukung CPU)");
     }
     println!("Keyboard      : PS/2, polling");
+    println!("Desktop       : panel bawah + jendela (gaya Zorin OS)");
     println!();
 
-    shell::run()
+    gui::run()
 }
 
 pub fn halt() -> ! {

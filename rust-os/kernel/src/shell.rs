@@ -1,4 +1,7 @@
-//! Shell interaktif. Input datang dari keyboard PS/2 (IRQ) atau serial COM1.
+//! Shell interaktif. Input datang dari keyboard PS/2 atau serial COM1.
+//!
+//! `Shell::feed` menerima satu byte dan menjalankan perintah; dipakai desktop
+//! (jendela Terminal) maupun mode teks tanpa framebuffer.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -12,33 +15,59 @@ use crate::{allocator, apic, console, interrupts, keyboard, limine, serial, time
 /// Alokasi yang sengaja disimpan hidup supaya pengujian heap terlihat di `mem`.
 static ALLOCATIONS: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
 
-pub fn run() -> ! {
-    banner();
-    prompt();
+pub struct Shell {
+    line: String,
+}
 
-    let mut line = String::new();
-    loop {
-        let byte = read_byte();
+impl Shell {
+    pub const fn new() -> Self {
+        Self { line: String::new() }
+    }
+
+    pub fn start(&mut self) {
+        banner();
+        prompt();
+    }
+
+    pub fn feed(&mut self, byte: u8) {
         match byte {
             b'\r' | b'\n' => {
                 print!("\n");
-                execute(line.trim());
-                line.clear();
+                execute(self.line.trim());
+                self.line.clear();
                 prompt();
             }
             0x08 | 0x7F => {
-                if line.pop().is_some() {
+                if self.line.pop().is_some() {
                     print!("\x08 \x08");
                 }
             }
             b if (0x20..0x7F).contains(&b) => {
-                if line.len() < 200 {
-                    line.push(b as char);
+                if self.line.len() < 200 {
+                    self.line.push(b as char);
                     print!("{}", b as char);
                 }
             }
             _ => {}
         }
+    }
+}
+
+pub static SHELL: Mutex<Shell> = Mutex::new(Shell::new());
+
+pub fn feed(byte: u8) {
+    SHELL.lock().feed(byte);
+}
+
+pub fn start() {
+    SHELL.lock().start();
+}
+
+/// Mode tanpa framebuffer: konsol teks penuh dengan input serial/keyboard.
+pub fn run_text() -> ! {
+    start();
+    loop {
+        feed(read_byte());
     }
 }
 
