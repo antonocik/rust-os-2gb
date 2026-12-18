@@ -10,16 +10,16 @@ Satu repo, tiga hal berbeda. Pilih sesuai kebutuhan:
 
 ## Unduh dan coba
 
-Rilis **[remix-v1.1.0](https://github.com/antonocik/rust-os-2gb/releases/tag/remix-v1.1.0)**:
+Rilis **[remix-v1.2.0](https://github.com/antonocik/rust-os-2gb/releases/tag/remix-v1.2.0)**:
 Ubuntu 24.04 LTS, **64-bit (x86_64/amd64)**, XFCE bergaya Zorin OS, bisa dipasang
 permanen ke disk.
 
 ```bash
-curl -LO https://github.com/antonocik/rust-os-2gb/releases/download/remix-v1.1.0/rust-os-remix-1.1-amd64-ubuntu2404.iso
-curl -LO https://github.com/antonocik/rust-os-2gb/releases/download/remix-v1.1.0/rust-os-remix-1.1-amd64-ubuntu2404.iso.sha256
-sha256sum -c rust-os-remix-1.1-amd64-ubuntu2404.iso.sha256
+curl -LO https://github.com/antonocik/rust-os-2gb/releases/download/remix-v1.2.0/rust-os-remix-1.2-amd64-ubuntu2404.iso
+curl -LO https://github.com/antonocik/rust-os-2gb/releases/download/remix-v1.2.0/rust-os-remix-1.2-amd64-ubuntu2404.iso.sha256
+sha256sum -c rust-os-remix-1.2-amd64-ubuntu2404.iso.sha256
 
-sudo dd if=rust-os-remix-1.1-amd64-ubuntu2404.iso of=/dev/sdX bs=4M status=progress conv=fsync
+sudo dd if=rust-os-remix-1.2-amd64-ubuntu2404.iso of=/dev/sdX bs=4M status=progress conv=fsync
 ```
 
 Hasil uji di QEMU 2 GB (emulasi penuh, tanpa KVM): idle 390–400 MiB dari 1,9 GiB,

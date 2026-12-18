@@ -13,7 +13,7 @@ set default=0
 insmod all_video
 insmod gfxterm
 
-menuentry "Rust OS Remix 1.1 — live (basis Ubuntu 24.04)" {
+menuentry "Rust OS Remix 1.2 — live (basis Ubuntu 24.04)" {
     linux /casper/vmlinuz boot=casper quiet splash loglevel=3 console=tty0 console=ttyS0,115200 ---
     initrd /casper/initrd
 }
@@ -29,7 +29,7 @@ menuentry "Rust OS Remix — mode teks" {
 }
 EOF
 
-printf 'Rust OS Remix 1.1 (basis Ubuntu 24.04 noble) — %s\n' \
+printf 'Rust OS Remix 1.2 (basis Ubuntu 24.04 noble) — %s\n' \
     "$(date -u +%Y-%m-%d)" > "$ISO_DIR/.disk/info"
 
 rm -f "$OUT"

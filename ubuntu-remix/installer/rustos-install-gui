@@ -17,12 +17,30 @@ zenity --question --width=460 --title="Pasang Rust OS" \
     --text="<b>Pasang Rust OS Remix ke disk</b>\n\nSeluruh isi disk yang dipilih akan <b>dihapus</b>.\nPastikan Anda sudah memilih disk yang benar." \
     || exit 0
 
-mapfile -t rows < <(lsblk -dno NAME,SIZE,TYPE,MODEL | awk '$3 == "disk" { printf "FALSE\n/dev/%s\n%s\n%s\n", $1, $2, $4 }')
-[ "${#rows[@]}" -gt 0 ] || fail "Tidak ada disk yang terdeteksi."
+# Disk yang memuat sesi live tidak boleh jadi target: pemasang akan menolaknya
+# setelah pengguna mengetik sandi, dan itu membuang waktu.
+live_disk=""
+medium=""
+for candidate in /run/live/medium /cdrom /run/casper; do
+    [ -f "$candidate/casper/filesystem.squashfs" ] && { medium="$candidate"; break; }
+done
+if [ -n "$medium" ]; then
+    live_src=$(findmnt -no SOURCE --target "$medium" 2>/dev/null || true)
+    live_disk=$(lsblk -no PKNAME "$live_src" 2>/dev/null | head -1 || true)
+fi
+
+mapfile -t rows < <(lsblk -dno NAME,SIZE,TYPE,MODEL | awk -v skip="$live_disk" '
+    $3 == "disk" && $1 != skip {
+        model = $4
+        for (i = 5; i <= NF; i++) model = model " " $i
+        if (model == "") model = "-"
+        printf "FALSE\n/dev/%s\n%s\n%s\n", $1, $2, model
+    }')
+[ "${#rows[@]}" -gt 0 ] || fail "Tidak ada disk yang bisa dipakai."
 
 disk=$(zenity --list --width=620 --height=320 --title="Pilih disk tujuan" \
-    --text="Pilih disk tempat Rust OS akan dipasang:" \
-    --checklist --hide-header --column="" --column="Disk" --column="Ukuran" --column="Model" \
+    --text="Pilih satu disk tempat Rust OS akan dipasang:" \
+    --radiolist --hide-header --column="" --column="Disk" --column="Ukuran" --column="Model" \
     "${rows[@]}" | awk '{ print $1 }')
 [ -n "${disk:-}" ] || exit 0
 
@@ -43,19 +61,18 @@ zenity --question --width=460 --title="Konfirmasi" \
     || exit 0
 
 umask 077
-cat > "$CONFIG" <<EOF
-DISK="$disk"
-USERNAME="$username"
-PASSWORD="$password"
-HOSTNAME_NEW="$hostname_new"
-EOF
+{
+    printf 'DISK=%q\n' "$disk"
+    printf 'USERNAME=%q\n' "$username"
+    printf 'PASSWORD=%q\n' "$password"
+    printf 'HOSTNAME_NEW=%q\n' "$hostname_new"
+} > "$CONFIG"
 
 if command -v xfce4-terminal >/dev/null; then
     xfce4-terminal --title="Memasang Rust OS" --geometry=100x28 \
-        --command="sudo rustos-install --config $CONFIG; echo; read -r -p 'Tekan Enter untuk menutup jendela ini' _"
+        --command="sudo rustos-install --config $CONFIG; rm -f $CONFIG; echo; read -r -p 'Tekan Enter untuk menutup jendela ini' _"
 else
     sudo rustos-install --config "$CONFIG" | zenity --text-info --width=720 --height=520 \
         --title="Memasang Rust OS" --auto-scroll
+    rm -f "$CONFIG"
 fi
-
-rm -f "$CONFIG"

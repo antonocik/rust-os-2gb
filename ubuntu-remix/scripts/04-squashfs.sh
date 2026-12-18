@@ -19,11 +19,19 @@ echo "[squashfs] initrd: $initrd"
 cp "$kernel" "$ISO_DIR/casper/vmlinuz"
 cp "$initrd" "$ISO_DIR/casper/initrd"
 
+# Root direktori bisa saja diwarisi gid/setgid dari direktori kerja build. Kalau
+# itu ikut ke image, semua berkas baru di sistem terpasang dapat gid aneh.
+chown 0:0 "$ROOT"
+# chmod 0755 saja tidak selalu melepas bit setgid di filesystem container,
+# jadi lepas eksplisit dengan g-s.
+chmod g-s "$ROOT" 2>/dev/null || true
+chmod 0755 "$ROOT"
+
 echo "[squashfs] memadatkan rootfs (zstd)"
 rm -f "$ISO_DIR/casper/filesystem.squashfs"
 mksquashfs "$ROOT" "$ISO_DIR/casper/filesystem.squashfs" \
     -comp zstd -Xcompression-level 12 \
-    -noappend -e boot -no-progress
+    -all-root -noappend -e boot -no-progress
 
 du -sx --block-size=1 "$ROOT" | cut -f1 > "$ISO_DIR/casper/filesystem.size"
 echo "[squashfs] selesai: $(du -h "$ISO_DIR/casper/filesystem.squashfs" | cut -f1)"

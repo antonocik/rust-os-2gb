@@ -58,6 +58,31 @@ fi
 [ -n "$USERNAME" ] || die "--user wajib"
 [ -n "$PASSWORD" ] || die "--password wajib"
 
+# Nilai ini masuk ke useradd/chpasswd dan ke skrip setup, jadi bentuknya harus
+# sah. Tanpa ini, nama aneh gagal di tengah pemasangan setelah disk dihapus.
+case "$USERNAME" in
+    [a-z_]*) ;;
+    *) die "nama pengguna harus diawali huruf kecil atau garis bawah: $USERNAME" ;;
+esac
+case "$USERNAME" in
+    *[!a-z0-9_-]*) die "nama pengguna hanya boleh a-z, 0-9, - dan _: $USERNAME" ;;
+esac
+[ "${#USERNAME}" -le 32 ] || die "nama pengguna maksimal 32 karakter"
+
+case "$HOSTNAME_NEW" in
+    ""|*[!a-zA-Z0-9.-]*) die "nama komputer tidak sah: $HOSTNAME_NEW" ;;
+esac
+
+# chpasswd memisahkan nama dan sandi dengan titik dua.
+case "$PASSWORD" in
+    *:*) die "kata sandi tidak boleh mengandung ':'" ;;
+esac
+[ "${#PASSWORD}" -ge 1 ] || die "kata sandi kosong"
+
+if [ -n "$(lsblk -no PKNAME "$DISK" 2>/dev/null | head -1)" ]; then
+    die "$DISK adalah partisi, bukan disk. Pakai disk utuhnya, mis. /dev/vda"
+fi
+
 mkdir -p "$(dirname "$LOG")"
 : > "$LOG"
 
@@ -127,7 +152,7 @@ if [ "$UEFI" = 1 ]; then
     mkfs.vfat -F32 -n EFI "$(part "$ESP_PART")" >/dev/null
 fi
 log "format root ext4"
-mkfs.ext4 -q -F -L RUSTOS "$(part "$ROOT_PART")"
+mkfs.ext4 -q -F -L RUSTOS -m 1 "$(part "$ROOT_PART")"
 
 mkdir -p "$TARGET"
 mount "$(part "$ROOT_PART")" "$TARGET"
@@ -139,6 +164,11 @@ fi
 # --- salin sistem -------------------------------------------------------
 log "menyalin sistem (unsquashfs), ini bagian terlama"
 unsquashfs -f -d "$TARGET" -no-progress "$MEDIUM/casper/filesystem.squashfs" >/dev/null
+# ISO yang dibangun di direktori bergid aneh bisa membawa kepemilikan itu ke
+# root sistem terpasang. Paksa normal.
+chown 0:0 "$TARGET"
+chmod g-s "$TARGET" 2>/dev/null || true
+chmod 0755 "$TARGET"
 
 kernel_version=$(uname -r)
 mkdir -p "$TARGET/boot"
@@ -161,28 +191,37 @@ for dir in dev dev/pts proc sys run; do
     mount --bind "/$dir" "$TARGET/$dir" 2>/dev/null || true
 done
 
-cat > "$TARGET/tmp/rustos-setup.sh" <<EOS
+cat > "$TARGET/tmp/rustos-setup.sh" <<'EOS'
 set -e
 export DEBIAN_FRONTEND=noninteractive
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-echo "$HOSTNAME_NEW" > /etc/hostname
-printf '127.0.0.1\tlocalhost\n127.0.1.1\t%s\n' "$HOSTNAME_NEW" > /etc/hosts
+echo "$RUSTOS_HOSTNAME" > /etc/hostname
+printf '127.0.0.1\tlocalhost\n127.0.1.1\t%s\n' "$RUSTOS_HOSTNAME" > /etc/hosts
 
-if ! id "$USERNAME" >/dev/null 2>&1; then
-    useradd -m -s /bin/bash -G sudo,video,audio,netdev,plugdev,cdrom -c "$USERNAME" "$USERNAME"
+# user live dihapus lebih dulu: kalau tidak, akun baru dapat uid 1001 dan
+# menyisakan lubang di daftar uid.
+if [ "$RUSTOS_USER" != rust ]; then
+    userdel -r rust >/dev/null 2>&1 || true
 fi
-echo "$USERNAME:$PASSWORD" | chpasswd
-passwd -l root >/dev/null 2>&1 || true
 
-userdel -r rust >/dev/null 2>&1 || true
+if ! id "$RUSTOS_USER" >/dev/null 2>&1; then
+    useradd -m -s /bin/bash -G sudo,video,audio,netdev,plugdev,cdrom \
+        -c "$RUSTOS_USER" "$RUSTOS_USER"
+fi
+printf '%s:%s\n' "$RUSTOS_USER" "$RUSTOS_PASSWORD" | chpasswd
+passwd -l root >/dev/null 2>&1 || true
 rm -f /etc/casper.conf /etc/sudoers.d/90-rust-live
 rm -f /etc/lightdm/lightdm.conf.d/50-autologin.conf
+
+# policy-rc.d hanya untuk mencegah service menyala saat paket dipasang di
+# chroot build. Kalau tertinggal, `service X start` di sistem ini selalu ditolak.
+rm -f /usr/sbin/policy-rc.d
 
 install -d /etc/lightdm/lightdm.conf.d
 cat > /etc/lightdm/lightdm.conf.d/50-autologin.conf <<EOF2
 [Seat:*]
-autologin-user=$USERNAME
+autologin-user=$RUSTOS_USER
 autologin-user-timeout=0
 user-session=xfce
 EOF2
@@ -193,8 +232,8 @@ systemd-machine-id-setup >/dev/null
 # sisa-sisa pemasang tidak berguna di sistem terpasang
 rm -f /usr/share/applications/rustos-install.desktop
 for xml in /home/*/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml; do
-    [ -f "\$xml" ] || continue
-    python3 - "\$xml" <<'PYCLEAN'
+    [ -f "$xml" ] || continue
+    python3 - "$xml" <<'PYCLEAN'
 import re
 import sys
 
@@ -228,10 +267,15 @@ if [ ! -f /swapfile ]; then
     echo "/swapfile none swap sw 0 0" >> /etc/fstab
 fi
 
-if [ "$UEFI" = 1 ]; then
-    grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=RustOS --recheck
+if [ "$RUSTOS_UEFI" = 1 ]; then
+    grub-install --target=x86_64-efi --efi-directory=/boot/efi \
+        --bootloader-id=RustOS --recheck
+    # Sebagian firmware mengabaikan entri NVRAM; salinan removable ini yang
+    # menyelamatkan boot lewat EFI/BOOT/BOOTX64.EFI.
+    install -d /boot/efi/EFI/BOOT
+    cp -f /boot/efi/EFI/RustOS/grubx64.efi /boot/efi/EFI/BOOT/BOOTX64.EFI
 else
-    grub-install --target=i386-pc --recheck "$DISK"
+    grub-install --target=i386-pc --recheck "$RUSTOS_DISK"
 fi
 update-grub
 update-initramfs -u -k all
@@ -239,7 +283,10 @@ EOS
 chmod 0700 "$TARGET/tmp/rustos-setup.sh"
 
 log "memasang bootloader dan konfigurasi"
-if ! chroot "$TARGET" /bin/bash /tmp/rustos-setup.sh >>"$LOG" 2>&1; then
+if ! chroot "$TARGET" /usr/bin/env \
+        RUSTOS_USER="$USERNAME" RUSTOS_PASSWORD="$PASSWORD" \
+        RUSTOS_HOSTNAME="$HOSTNAME_NEW" RUSTOS_UEFI="$UEFI" RUSTOS_DISK="$DISK" \
+        /bin/bash /tmp/rustos-setup.sh >>"$LOG" 2>&1; then
     log "lihat $LOG untuk detail"
     die "konfigurasi sistem gagal"
 fi

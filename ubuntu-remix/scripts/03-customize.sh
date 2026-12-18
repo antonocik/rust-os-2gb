@@ -48,7 +48,8 @@ install -d "$ROOT/etc/skel"
 cp -a "$HERE/config/skel/." "$ROOT/etc/skel/"
 install -d "$ROOT/home/rust"
 cp -a "$HERE/config/skel/." "$ROOT/home/rust/"
-chown -R 1000:1000 "$ROOT/home/rust"
+# uid/gid diambil dari useradd, bukan diasumsikan 1000.
+chown -R "$(chroot "$ROOT" id -u rust):$(chroot "$ROOT" id -g rust)" "$ROOT/home/rust"
 
 echo "[customize] wallpaper dan logo"
 install -d "$ROOT/usr/share/backgrounds"
@@ -120,7 +121,7 @@ chmod 0755 "$ROOT/usr/local/bin/rustos-wallpaper"
 
 cat > "$ROOT/usr/local/bin/rustos-info" <<'EOS'
 #!/bin/sh
-echo "Rust OS Remix 1.1 (basis Ubuntu 24.04 noble)"
+echo "Rust OS Remix 1.2 (basis Ubuntu 24.04 noble)"
 echo "kernel : $(uname -r)"
 echo "sesi   : ${XDG_CURRENT_DESKTOP:-xfce}"
 echo "RAM    : $(free -h | awk '/^Mem:/ {print $2 " total, " $7 " tersedia"}')"
@@ -142,6 +143,15 @@ done
 echo "[customize] matikan casper-md5check"
 chroot "$ROOT" systemctl disable casper-md5check.service >/dev/null 2>&1 || true
 chroot "$ROOT" systemctl mask casper-md5check.service >/dev/null 2>&1 || true
+
+echo "[customize] bersih-bersih sisa build"
+# policy-rc.d dibuat tahap 2 supaya service tidak menyala di chroot. Kalau ikut
+# ke ISO, `service X start` di sistem live dan terpasang selalu ditolak (exit 101).
+rm -f "$ROOT/usr/sbin/policy-rc.d"
+
+# resolv.conf build berisi DNS host/container. Ganti dengan DNS publik supaya
+# tidak bocor dan tetap bisa dipakai sebelum NetworkManager menyambung.
+printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > "$ROOT/etc/resolv.conf"
 
 echo "[customize] locale dan keyboard"
 printf 'en_US.UTF-8 UTF-8\n' > "$ROOT/etc/locale.gen"

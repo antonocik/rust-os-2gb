@@ -366,7 +366,7 @@ Write-Log "Service berjalan: $runningServices"
 Write-Log "Peringatan: $script:Warnings"
 
 if (-not $Revert -and $freeMB -lt 500) {
-    Write-Log "RAM bebas < 500 MB. Restart dulu, lalu ukur lagi. Kalau masih rendah, jalankan dengan -Aggressive." 'WARN'
+    Write-Log "RAM bebas < 500 MB. Restart dulu, lalu ukur lagi. Kalau masih rendah, jalankan 01-Debloat-Win11.ps1 -Aggressive." 'WARN'
 }
 
 if (-not $DryRun) {

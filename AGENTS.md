@@ -39,7 +39,15 @@ cd rust-os
 - `02` dan `03` memount `dev`, `proc`, `sys` di chroot. Di container `sysfs`
   sering ditolak; skrip harus tetap jalan tanpa itu (`|| echo "[warn] ..."`).
 - `policy-rc.d` mengembalikan 101 supaya service tidak menyala saat paket
-  dipasang di chroot.
+  dipasang di chroot, lalu **dihapus** di akhir `03` (dan dihapus lagi oleh
+  pemasang). Kalau ikut ke image, `service X start` di live dan sistem
+  terpasang selalu gagal dengan exit 101.
+- `resolv.conf` yang dipakai `apt` di chroot berisi DNS container; `03`
+  menimpanya dengan DNS publik supaya tidak bocor ke ISO.
+- `mksquashfs -all-root` wajib. Direktori kerja build di container biasanya
+  bergid 10001 dan ber-setgid; tanpa `-all-root` semua berkas baru di sistem
+  terpasang mewarisi gid itu. `chmod 0755` juga tidak melepas setgid di
+  filesystem container — pakai `chmod g-s`.
 - Panel dan tema ditulis sebagai XML xfconf di `config/skel/`; jangan
   mengandalkan klik manual karena tidak reproducible. Verifikasi dengan
   tangkapan layar QEMU (`screendump`), karena `systemctl status` bisa hijau
@@ -55,10 +63,18 @@ cd rust-os
 - Pemasang permanen ada di `installer/` dan dipasang ke `/usr/local/bin`.
   `grub-install` disediakan paket **`grub2-common`**, bukan `grub-common`
   (nama paket yang mudah tertukar di Ubuntu 24.04).
-- Skrip yang ditulis ke dalam sistem terpasang lewat heredoc `<<EOS` tanpa
-  kutip: semua `$` milik skrip dalam harus di-escape (`\$xml`), kalau tidak
-  variabel di-expand oleh pemasang (`set -u` → "unbound variable"). Uji dengan
-  merender heredoc lalu `bash -n` hasilnya.
+- Skrip setup untuk sistem terpasang ditulis dengan heredoc **terkutip**
+  (`<<'EOS'`) dan nilainya masuk lewat environment:
+  `chroot ... env RUSTOS_USER=... /bin/bash /tmp/rustos-setup.sh`. Jangan
+  menyisipkan sandi ke teks skrip — sandi berisi `$`, `"`, atau backtick akan
+  merusak skrip (dulu: "unexpected EOF while looking for matching"). GUI
+  menulis berkas konfigurasi dengan `printf %q`.
+- `xfce4-terminal` tidak menunggu perintahnya selesai. Jangan menghapus berkas
+  konfigurasi pemasang setelah memanggilnya; hapus dari dalam perintah terminal.
+- UEFI: `grub-install` membuat entri NVRAM `RustOS`, tetapi firmware bisa
+  mengabaikannya. Salin juga `grubx64.efi` ke `EFI/BOOT/BOOTX64.EFI` (sudah
+  dilakukan pemasang) dan uji dengan OVMF
+  (`-drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd`).
 - Uji pemasangan end-to-end: `truncate -s 12G disk.img`, boot ISO di QEMU
   dengan disk itu, jalankan `rustos-install --auto /dev/vda ...`, lalu boot
   ulang **tanpa** CD dan periksa `findmnt /`, `free -h`, dan satu berkas uji
