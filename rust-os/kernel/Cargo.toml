@@ -1,0 +1,14 @@
+[package]
+name = "rust-os-kernel"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "rust-os"
+path = "src/main.rs"
+
+[dependencies]
+linked_list_allocator = "0.10"
+spin = "0.9"
+x86_64 = "0.15"
+font8x8 = { version = "0.3", default-features = false, features = ["unicode"] }

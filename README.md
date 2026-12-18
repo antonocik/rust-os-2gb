@@ -91,7 +91,29 @@ Checkpoint-Computer -Description "Sebelum Win11-Lite" -RestorePointType MODIFY_S
 
 ---
 
-## 5. Setelah instalasi: ukur hasilnya
+## 5. Kalau yang Anda mau benar-benar ringan: OS Rust sendiri
+
+Windows 11 tidak bisa dibuat "2 GB friendly" secara ajaib — idle-nya saja
+2,5–3,5 GB. Kalau tujuannya "OS kecil yang jalan normal di RAM 2 GB", folder
+`rust-os/` berisi jawaban lain: kernel x86-64 yang ditulis dari nol dengan Rust,
+boot lewat Limine, ISO **828 KB** (BIOS) atau 4,3 MB (BIOS+UEFI), dan sudah
+diuji boot di 512 MB maupun 2 GB.
+
+```bash
+cd rust-os
+./scripts/fetch-limine.sh
+./scripts/build-iso.sh --bios-only
+./scripts/run-qemu.sh
+```
+
+Isinya: konsol framebuffer + serial, memory map + heap, GDT/TSS, IDT dengan
+handler page fault, timer LAPIC, uptime TSC, keyboard PS/2, dan shell interaktif.
+Ini OS terpisah — **bukan** Windows dan tidak bisa menjalankan aplikasi Windows.
+Detail lengkap, batasan, dan roadmap ada di [`rust-os/README.md`](rust-os/README.md).
+
+---
+
+## 6. Setelah instalasi: ukur hasilnya
 
 ```powershell
 Get-CimInstance Win32_OperatingSystem | Select-Object @{n='RAM Total GB';e={[math]::Round($_.TotalVisibleMemorySize/1MB,2)}}, @{n='RAM Bebas GB';e={[math]::Round($_.FreePhysicalMemory/1MB,2)}}

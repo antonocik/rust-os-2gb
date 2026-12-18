@@ -1,7 +1,11 @@
 # AGENTS.md
 
-Repo: toolkit untuk membuat Windows 11 seringan mungkin di mesin 2 GB RAM.
-Bukan distribusi ISO — tidak ada binary Microsoft di sini.
+Repo berisi dua hal:
+
+1. Toolkit Windows 11 ringan di root (lihat bagian "Struktur" di bawah).
+2. `rust-os/` — OS x86-64 sendiri, ditulis Rust `no_std`, boot lewat Limine.
+
+Tidak ada binary Microsoft di repo ini.
 
 ## Struktur
 
@@ -17,7 +21,33 @@ Bukan distribusi ISO — tidak ada binary Microsoft di sini.
 ```bash
 # validasi sintaks + logika (lintas platform, butuh pwsh 7)
 DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 pwsh -NoProfile -File tests/Test-Scripts.ps1
+
+# Rust OS: build + uji boot headless
+cd rust-os
+./scripts/fetch-limine.sh          # sekali saja: Limine 12.12.0 + tool bios-install
+./scripts/build-iso.sh             # BIOS+UEFI; --bios-only untuk ISO ~828 KB
+./scripts/boot-test.sh 2G max      # exit != 0 kalau ada pemeriksaan gagal
+./scripts/boot-test.sh 512M max
 ```
+
+## Rust OS (`rust-os/`)
+
+- Toolchain: `rust-toolchain.toml` mengunci **nightly** + target
+  `x86_64-unknown-none`. Crate `x86_64` 0.15 mengaktifkan
+  `feature(abi_x86_interrupt)` lewat default feature `nightly`, jadi stable
+  tidak bisa dipakai.
+- Request Limine **wajib** berada di section `.limine_reqs*` dan diurutkan
+  linker script. Bootloader berhenti memindai saat menemukan end marker; kalau
+  rustc yang menentukan urutan, base revision tidak terbaca dan protokol turun
+  ke revisi 0.
+- Jangan menaruh array besar di `.bss` (mis. heap statis): linker membuatnya
+  ikut sebagai bagian file sehingga kernel/ISO membengkak. Ambil memori dari
+  memory map + HHDM saat runtime.
+- Tanpa page table sendiri, MMIO (IOAPIC, LAPIC xAPIC) tidak bisa diakses.
+  Karena itu timer memakai x2APIC (MSR) dan keyboard di-polling.
+- Setiap perubahan pada boot path harus diverifikasi dengan
+  `./scripts/boot-test.sh`, bukan hanya `cargo build`.
+- Dokumentasi dan komentar dalam bahasa Indonesia.
 
 Skrip hanya berjalan penuh di Windows; di Linux tidak ada `Get-CimInstance`, `Get-AppxPackage`, atau provider registry. Karena itu setiap fungsi baru harus bisa diuji dengan stub.
 

@@ -1,0 +1,116 @@
+//! Rust OS — kernel x86-64 minimal yang boot lewat protokol Limine.
+//!
+//! Isi: konsol framebuffer + serial, GDT/TSS, IDT, PIC/PIT, keyboard PS/2,
+//! heap kernel, dan shell interaktif.
+
+#![no_std]
+#![no_main]
+#![feature(abi_x86_interrupt)]
+
+extern crate alloc;
+
+mod allocator;
+mod apic;
+#[macro_use]
+mod console;
+mod framebuffer;
+mod gdt;
+mod interrupts;
+mod keyboard;
+mod limine;
+mod memory;
+mod serial;
+mod timer;
+mod shell;
+
+use core::fmt::Write as _;
+use core::panic::PanicInfo;
+use x86_64::instructions::hlt;
+use x86_64::structures::idt::InterruptStackFrame;
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[no_mangle]
+pub extern "C" fn _start() -> ! {
+    limine::keep_alive();
+    serial::init();
+    console::init();
+
+    println!();
+    println!("  Rust OS {VERSION}   |   x86-64   |   boot protocol: Limine");
+    println!("  ------------------------------------------------------------");
+
+    if !limine::base_revision().is_supported() {
+        println!(
+            "Bootloader tidak mendukung base revision 5 (dilaporkan: {}).",
+            limine::base_revision().loaded()
+        );
+        halt();
+    }
+
+    memory::print_summary();
+    if allocator::init() {
+        println!(
+            "Heap kernel   : {} KiB (region usable + HHDM)",
+            allocator::size() / 1024
+        );
+    } else {
+        println!("Heap kernel   : GAGAL diinisialisasi (memory map kosong)");
+    }
+    println!("HHDM offset   : {:#018x}", limine::hhdm_offset());
+
+    timer::init();
+    gdt::init();
+    unsafe { keyboard::init() };
+
+    let timer_ok = interrupts::init();
+    match timer::frequency() {
+        Some(hz) => println!("TSC           : {} MHz (sumber uptime)", hz / 1_000_000),
+        None => println!("TSC           : frekuensi tidak terdeteksi"),
+    }
+    if timer_ok {
+        println!(
+            "Timer LAPIC   : aktif, ~{} Hz (x2APIC, vektor {})",
+            interrupts::timer_hz(),
+            interrupts::TIMER_VECTOR
+        );
+    } else {
+        println!("Timer LAPIC   : tidak tersedia (x2APIC tidak didukung CPU)");
+    }
+    println!("Keyboard      : PS/2, polling");
+    println!();
+
+    shell::run()
+}
+
+pub fn halt() -> ! {
+    loop {
+        hlt();
+    }
+}
+
+/// Dipakai handler fault: cetak lokasi kesalahan lewat jalur serial yang tidak
+/// memakai lock, lalu berhenti.
+pub fn halt_forever(frame: &InterruptStackFrame) -> ! {
+    serial::write_str_unlocked("  rip=");
+    serial::write_hex_unlocked(frame.instruction_pointer.as_u64());
+    serial::write_str_unlocked("  rsp=");
+    serial::write_hex_unlocked(frame.stack_pointer.as_u64());
+    serial::write_str_unlocked("  rflags=");
+    serial::write_hex_unlocked(frame.cpu_flags.bits());
+    serial::write_str_unlocked("\n  sistem berhenti.\n");
+    halt()
+}
+
+#[panic_handler]
+fn panic(info: &PanicInfo) -> ! {
+    serial::write_str_unlocked("\n[panic] ");
+    let _ = write!(serial::UnlockedWriter, "{info}");
+    serial::write_str_unlocked("\n");
+
+    // try_lock: kalau panic terjadi saat konsol sedang dipakai, jangan deadlock.
+    if let Some(mut console) = console::CONSOLE.try_lock() {
+        let _ = write!(console, "\n[panic] {info}\n");
+    }
+    halt()
+}
