@@ -98,7 +98,12 @@ cd rust-os
 - Jangan menaruh array besar di `.bss` (mis. heap statis): linker membuatnya
   ikut sebagai bagian file sehingga kernel/ISO membengkak. Ambil memori dari
   memory map + HHDM saat runtime.
-- Tanpa page table sendiri, MMIO (IOAPIC, LAPIC xAPIC) tidak bisa diakses.
+- Page table bootloader **tidak** memetakan MMIO: membaca `HHDM + 0xFEC00000`
+  memicu page fault (terbukti lewat `paging probe`). `paging build` menyusun
+  PML4 sendiri (salinan tabel aktif + dua chunk 2 MiB tanpa cache untuk
+  IOAPIC/LAPIC) dan `paging switch` memasangnya; setelah itu IOAPIC terbaca
+  (versi 0x20). Karena itu M1 (IRQ lewat IOAPIC) bergantung pada page table
+  sendiri, bukan sebaliknya.
 - `settings` adalah satu-satunya sumber kebenaran tema/aksen/wallpaper. Jangan
   menyimpan salinan di `Desktop`; baca lewat `settings::get()` supaya perubahan
   dari shell dan dari GUI tidak saling menimpa.

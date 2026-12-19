@@ -84,8 +84,8 @@ Kalau yang dicari OS kecil yang *terlihat* seperti itu, ini dia.
   sektor 1 disk ATA primary master dan dibaca lagi saat boot. Tanpa disk,
   pengaturan tetap jalan di memori.
 - **Shell**: `help`, `info`, `mem`, `map`, `cpu`, `uptime`, `alloc`, `release`,
-  `theme`, `accent`, `wallpaper`, `settings`, `paging`, `echo`, `clear`,
-  `crash`, `reboot`, `halt`.
+  `theme`, `accent`, `wallpaper`, `settings`, `paging` (`build`/`probe`/
+  `switch`), `echo`, `clear`, `crash`, `reboot`, `halt`.
 
 ## Prasyarat
 

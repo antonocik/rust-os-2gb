@@ -122,7 +122,12 @@ fn execute(input: &str) {
         "info" => info(),
         "mem" => mem(),
         "map" => memory::print_map(0),
-        "paging" => paging::print_detail(),
+        "paging" => match argument {
+            "build" => paging::build_and_check(),
+            "probe" => paging::probe_mmio(),
+            "switch" => paging::switch_and_probe(),
+            _ => paging::print_detail(),
+        },
         "cpu" => cpu(),
         "uptime" => uptime(),
         "echo" => println!("{argument}"),
@@ -155,7 +160,7 @@ fn help() {
     println!("  info            detail boot: revisi protokol, framebuffer, heap");
     println!("  mem             ringkasan RAM + statistik heap");
     println!("  map             tabel memory map dari bootloader");
-    println!("  paging          page table aktif: CR3 dan entri PML4");
+    println!("  paging          page table aktif (build/switch untuk M1)");
     println!("  cpu             brand string dan jumlah core (CPUID)");
     println!("  uptime          waktu sejak boot (dari timer PIT)");
     println!("  alloc <KiB>     uji allocator: alokasikan N KiB dan tahan");

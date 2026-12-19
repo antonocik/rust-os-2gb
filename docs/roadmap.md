@@ -62,8 +62,11 @@ petakan MMIO LAPIC/IOAPIC.
 - Terima: `info` melaporkan page table sendiri dan IOAPIC aktif; keyboard,
   mouse, dan timer memakai IRQ (bukan polling); `boot-test.sh` tetap 9/9.
 - Ini membuka: IRQ, driver nyata, memori per-proses.
-- Sudah ada: `paging.rs` membaca CR3 dan entri PML4 (perintah `paging`), jadi
-  isi tabel bootloader bisa dibandingkan sebelum diganti.
+- Sudah ada: `paging.rs` membaca CR3/PML4, membangun PML4 sendiri (`paging
+  build`), dan memasangnya (`paging switch`). Terbukti di QEMU: MMIO IOAPIC
+  page fault sebelum ganti tabel, lalu terbaca (versi 0x20) sesudahnya.
+- Berikutnya: pasang tabel ini otomatis saat boot, program redirection table
+  IOAPIC, lalu pindahkan keyboard/mouse/timer dari polling ke IRQ.
 - Perkiraan: 1–2 minggu.
 
 ### M2. Ring 3 + syscall + ELF
