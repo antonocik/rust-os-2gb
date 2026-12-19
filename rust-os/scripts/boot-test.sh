@@ -34,6 +34,7 @@ check() {
 
 echo "==> pemeriksaan"
 check "boot protocol: Limine"
+check "Paging        : CR3="
 check "RAM usable"
 check "Heap kernel"
 check "Timer LAPIC   : aktif"

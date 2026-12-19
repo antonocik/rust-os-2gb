@@ -22,6 +22,7 @@ mod keyboard;
 mod limine;
 mod memory;
 mod mouse;
+mod paging;
 mod rtc;
 mod serial;
 mod settings;
@@ -57,6 +58,7 @@ pub extern "C" fn _start() -> ! {
     println!("  ------------------------------------------------------------");
 
     memory::print_summary();
+    paging::print_summary();
     if heap_ok {
         println!(
             "Heap kernel   : {} KiB (region usable + HHDM)",

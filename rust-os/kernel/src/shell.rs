@@ -10,7 +10,9 @@ use x86_64::instructions::port::Port;
 
 use crate::framebuffer::Color;
 use crate::memory;
-use crate::{allocator, apic, console, gui, interrupts, keyboard, limine, serial, settings, timer};
+use crate::{
+    allocator, apic, console, gui, interrupts, keyboard, limine, paging, serial, settings, timer,
+};
 
 /// Alokasi yang sengaja disimpan hidup supaya pengujian heap terlihat di `mem`.
 static ALLOCATIONS: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
@@ -120,6 +122,7 @@ fn execute(input: &str) {
         "info" => info(),
         "mem" => mem(),
         "map" => memory::print_map(0),
+        "paging" => paging::print_detail(),
         "cpu" => cpu(),
         "uptime" => uptime(),
         "echo" => println!("{argument}"),
@@ -152,6 +155,7 @@ fn help() {
     println!("  info            detail boot: revisi protokol, framebuffer, heap");
     println!("  mem             ringkasan RAM + statistik heap");
     println!("  map             tabel memory map dari bootloader");
+    println!("  paging          page table aktif: CR3 dan entri PML4");
     println!("  cpu             brand string dan jumlah core (CPUID)");
     println!("  uptime          waktu sejak boot (dari timer PIT)");
     println!("  alloc <KiB>     uji allocator: alokasikan N KiB dan tahan");

@@ -84,8 +84,8 @@ Kalau yang dicari OS kecil yang *terlihat* seperti itu, ini dia.
   sektor 1 disk ATA primary master dan dibaca lagi saat boot. Tanpa disk,
   pengaturan tetap jalan di memori.
 - **Shell**: `help`, `info`, `mem`, `map`, `cpu`, `uptime`, `alloc`, `release`,
-  `theme`, `accent`, `wallpaper`, `settings`, `echo`, `clear`, `crash`,
-  `reboot`, `halt`.
+  `theme`, `accent`, `wallpaper`, `settings`, `paging`, `echo`, `clear`,
+  `crash`, `reboot`, `halt`.
 
 ## Prasyarat
 
@@ -168,6 +168,7 @@ kernel/
   src/keyboard.rs          # PS/2 scancode set 1 + antrian SPSC
   src/shell.rs             # shell (dipakai desktop dan mode teks)
   src/disk.rs              # disk ATA PIO (primary master, LBA28)
+  src/paging.rs            # laporan page table aktif (CR3, entri PML4)
   src/settings.rs          # pengaturan tampilan, disimpan di sektor 1
 scripts/                   # fetch-limine, build-iso, run-qemu, boot-test
 ```
