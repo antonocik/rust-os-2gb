@@ -65,7 +65,8 @@ cd rust-os
 ```
 
 Ini **bukan** Windows dan **bukan** Linux: tidak ada aplikasi, tidak ada
-filesystem, tidak ada jaringan. Nilainya untuk belajar dan demo — ISO 848 KB,
+filesystem, tidak ada jaringan. Pengaturan tampilan bertahan setelah reboot
+lewat satu sektor disk ATA. Nilainya untuk belajar dan demo — ISO 848 KB,
 boot di 512 MB RAM. Detail: [`rust-os/README.md`](rust-os/README.md).
 
 ## 3. Toolkit Windows 11 lite (isi asli repo ini)

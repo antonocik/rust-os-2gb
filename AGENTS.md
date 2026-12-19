@@ -30,6 +30,7 @@ cd rust-os
 ./scripts/build-iso.sh             # BIOS+UEFI; --bios-only untuk ISO ~828 KB
 ./scripts/boot-test.sh 2G max      # exit != 0 kalau ada pemeriksaan gagal
 ./scripts/boot-test.sh 512M max
+./scripts/persist-test.sh          # pengaturan bertahan setelah reboot
 ```
 
 ## Ubuntu Remix (`ubuntu-remix/`)
@@ -98,6 +99,14 @@ cd rust-os
   ikut sebagai bagian file sehingga kernel/ISO membengkak. Ambil memori dari
   memory map + HHDM saat runtime.
 - Tanpa page table sendiri, MMIO (IOAPIC, LAPIC xAPIC) tidak bisa diakses.
+- `settings` adalah satu-satunya sumber kebenaran tema/aksen/wallpaper. Jangan
+  menyimpan salinan di `Desktop`; baca lewat `settings::get()` supaya perubahan
+  dari shell dan dari GUI tidak saling menimpa.
+- Sektor 1 disk ATA menyimpan pengaturan sebagai magic `RUSTOS01` + `VERSION` +
+  checksum. Kalau layout berubah, naikkan `VERSION` di `settings.rs` supaya
+  sektor lama dibuang, bukan dibaca sebagai sampah.
+- Disk ATA di-polling (tanpa IRQ14, karena belum ada IOAPIC). Jangan menambah
+  pembacaan port 0x1F0-0x1F7 di tempat lain.
   Karena itu timer memakai x2APIC (MSR) dan keyboard di-polling.
 - Setiap perubahan pada boot path harus diverifikasi dengan
   `./scripts/boot-test.sh`, bukan hanya `cargo build`.
@@ -125,3 +134,17 @@ Skrip hanya berjalan penuh di Windows; di Linux tidak ada `Get-CimInstance`, `Ge
 - Setiap tweak service/sistem harus punya pasangan `-Revert` di `$serviceTuning.Default` atau blok `if ($Revert)`.
 - Tweak per-user ditulis lewat `Set-RegValueForUsers` (HKCU + hive profil `Default`), karena `SetupComplete.cmd` berjalan sebagai SYSTEM.
 - Dokumentasi dan komentar dalam bahasa Indonesia; komentar hanya untuk hal yang tidak jelas dari kode.
+
+## Agent skills
+
+### Issue tracker
+
+Issue dan spec ada di GitHub Issues repo ini, dikelola lewat CLI `gh`. Lihat `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Lima peran triage dengan label bawaan (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). Lihat `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Satu konteks: `GLOSSARY.md` di root dan ADR di `docs/adr/`. Lihat `docs/agents/domain.md`.
