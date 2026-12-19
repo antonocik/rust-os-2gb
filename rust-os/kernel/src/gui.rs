@@ -8,13 +8,14 @@ use alloc::vec::Vec;
 use crate::console::{self, CELL_H, CELL_W, TERM_COLS, TERM_ROWS};
 use crate::framebuffer::{Color, Display};
 use crate::surface::Surface;
-use crate::{allocator, apic, interrupts, keyboard, limine, memory, mouse, rtc, serial, shell, timer};
+use crate::{
+    allocator, apic, interrupts, keyboard, limine, memory, mouse, rtc, serial, settings, shell,
+    timer,
+};
 
 const PANEL_H: i32 = 48;
 const TITLE_H: i32 = 30;
 const CLOSE_W: i32 = 18;
-
-const ACCENT: Color = Color::rgb(0x2E, 0x9B, 0xF0);
 
 #[derive(Clone, Copy)]
 struct Rect {
@@ -107,7 +108,7 @@ const LIGHT: Theme = Theme {
     terminal_bg: Color::rgb(0x0E, 0x11, 0x18),
 };
 
-const ACCENTS: [(Color, &str); 5] = [
+pub(crate) const ACCENTS: [(Color, &str); 5] = [
     (Color::rgb(0x2E, 0x9B, 0xF0), "Biru"),
     (Color::rgb(0x1A, 0xBC, 0x9C), "Teal"),
     (Color::rgb(0x5B, 0xC2, 0x6B), "Hijau"),
@@ -116,7 +117,7 @@ const ACCENTS: [(Color, &str); 5] = [
 ];
 
 /// (atas gelap, bawah gelap, atas terang, bawah terang, nama)
-const WALLPAPERS: [(Color, Color, Color, Color, &str); 3] = [
+pub(crate) const WALLPAPERS: [(Color, Color, Color, Color, &str); 3] = [
     (
         Color::rgb(0x1C, 0x2B, 0x4A),
         Color::rgb(0x08, 0x0B, 0x12),
@@ -140,6 +141,17 @@ const WALLPAPERS: [(Color, Color, Color, Color, &str); 3] = [
     ),
 ];
 
+pub(crate) const ACCENT_COUNT: usize = ACCENTS.len();
+pub(crate) const WALLPAPER_COUNT: usize = WALLPAPERS.len();
+
+pub(crate) fn accent_name(index: usize) -> &'static str {
+    ACCENTS[index.min(ACCENT_COUNT - 1)].1
+}
+
+pub(crate) fn wallpaper_name(index: usize) -> &'static str {
+    WALLPAPERS[index.min(WALLPAPER_COUNT - 1)].4
+}
+
 #[derive(Clone, Copy)]
 enum SettingsAction {
     Theme(bool),
@@ -152,9 +164,6 @@ pub struct Desktop {
     height: i32,
     windows: Vec<Window>,
     launcher: bool,
-    dark: bool,
-    accent: Color,
-    wallpaper: usize,
     drag: Option<(App, i32, i32)>,
     cpu_brand: String,
     cores: u32,
@@ -167,20 +176,29 @@ impl Desktop {
             height,
             windows: Vec::new(),
             launcher: false,
-            dark: true,
-            accent: ACCENT,
-            wallpaper: 0,
             drag: None,
             cpu_brand: cpu_brand(),
             cores: logical_cores(),
         }
     }
 
+    fn dark(&self) -> bool {
+        settings::get().dark
+    }
+
+    fn accent(&self) -> Color {
+        ACCENTS[settings::get().accent].0
+    }
+
+    fn wallpaper(&self) -> usize {
+        settings::get().wallpaper
+    }
+
     fn theme(&self) -> Theme {
-        let mut theme = if self.dark { DARK } else { LIGHT };
+        let mut theme = if self.dark() { DARK } else { LIGHT };
         let (dark_top, dark_bottom, light_top, light_bottom, _) =
-            WALLPAPERS[self.wallpaper.min(WALLPAPERS.len() - 1)];
-        let (top, bottom) = if self.dark {
+            WALLPAPERS[self.wallpaper().min(WALLPAPERS.len() - 1)];
+        let (top, bottom) = if self.dark() {
             (dark_top, dark_bottom)
         } else {
             (light_top, light_bottom)
@@ -368,9 +386,15 @@ impl Desktop {
                         .map(|(_, action)| action);
                     if let Some(action) = action {
                         match action {
-                            SettingsAction::Theme(dark) => self.dark = dark,
-                            SettingsAction::Accent(index) => self.accent = ACCENTS[index].0,
-                            SettingsAction::Wallpaper(index) => self.wallpaper = index,
+                            SettingsAction::Theme(dark) => {
+                                settings::update(|stored| stored.dark = dark);
+                            }
+                            SettingsAction::Accent(index) => {
+                                settings::update(|stored| stored.accent = index);
+                            }
+                            SettingsAction::Wallpaper(index) => {
+                                settings::update(|stored| stored.wallpaper = index);
+                            }
                         }
                         return dirty;
                     }
@@ -420,15 +444,15 @@ impl Desktop {
 
     fn draw_wallpaper_detail(&self, surface: &mut Surface, theme: &Theme) {
         let radius = (self.height / 3).max(80);
-        surface.blend_circle(self.width / 2, self.height / 2 - 60, radius, self.accent, 22);
-        surface.blend_circle(self.width - radius / 2, 0, radius / 2, self.accent, 26);
-        surface.blend_circle(0, self.height - PANEL_H, radius / 2, self.accent, 18);
+        surface.blend_circle(self.width / 2, self.height / 2 - 60, radius, self.accent(), 22);
+        surface.blend_circle(self.width - radius / 2, 0, radius / 2, self.accent(), 26);
+        surface.blend_circle(0, self.height - PANEL_H, radius / 2, self.accent(), 18);
 
         let center_x = self.width - 250;
         let center_y = self.height / 2 - 30;
-        surface.fill_circle(center_x, center_y, 44, self.accent);
+        surface.fill_circle(center_x, center_y, 44, self.accent());
         surface.fill_circle(center_x, center_y, 34, theme.wallpaper_top);
-        surface.draw_text(center_x - 10, center_y - 14, "R", self.accent, 4);
+        surface.draw_text(center_x - 10, center_y - 14, "R", self.accent(), 4);
 
         let title = "Rust OS";
         let width = Surface::text_width(title, 3);
@@ -473,7 +497,7 @@ impl Desktop {
                     surface.draw_text(rect.x + 32, rect.y + 6, "Apps", theme.text, 1);
                 }
                 Some(app) => {
-                    draw_icon(surface, rect.x + 20, rect.y + rect.h / 2, 22, app, self.accent);
+                    draw_icon(surface, rect.x + 20, rect.y + rect.h / 2, 22, app, self.accent());
                     surface.draw_text(rect.x + 38, rect.y + 6, app.title_short(), theme.text, 1);
                 }
             }
@@ -531,7 +555,7 @@ impl Desktop {
         surface.fill_rect(rect.x, rect.y, rect.w, rect.h, theme.window);
         surface.border(rect.x, rect.y, rect.w, rect.h, theme.border);
 
-        let title_color = if focused { self.accent } else { theme.title };
+        let title_color = if focused { self.accent() } else { theme.title };
         surface.fill_rect(rect.x + 1, rect.y + 1, rect.w - 2, TITLE_H, title_color);
         surface.hline(rect.x + 1, rect.y + TITLE_H, rect.w - 2, theme.border);
 
@@ -612,13 +636,13 @@ impl Desktop {
             let _ = index;
             match action {
                 SettingsAction::Theme(dark) => {
-                    let active = self.dark == dark;
+                    let active = self.dark() == dark;
                     surface.fill_rect(
                         area.x,
                         area.y,
                         area.w,
                         area.h,
-                        if active { self.accent } else { theme.title },
+                        if active { self.accent() } else { theme.title },
                     );
                     surface.border(area.x, area.y, area.w, area.h, theme.border);
                     let label = if dark { "Gelap" } else { "Terang" };
@@ -628,7 +652,7 @@ impl Desktop {
                 SettingsAction::Accent(index) => {
                     let (color, name) = ACCENTS[index];
                     surface.fill_rect(area.x, area.y, area.w, area.h, color);
-                    if self.accent.r == color.r && self.accent.g == color.g && self.accent.b == color.b
+                    if self.accent().r == color.r && self.accent().g == color.g && self.accent().b == color.b
                     {
                         surface.border(area.x - 2, area.y - 2, area.w + 4, area.h + 4, theme.text);
                     }
@@ -636,13 +660,13 @@ impl Desktop {
                 }
                 SettingsAction::Wallpaper(index) => {
                     let name = WALLPAPERS[index].4;
-                    let active = self.wallpaper == index;
+                    let active = self.wallpaper() == index;
                     surface.fill_rect(
                         area.x,
                         area.y,
                         area.w,
                         area.h,
-                        if active { self.accent } else { theme.title },
+                        if active { self.accent() } else { theme.title },
                     );
                     surface.border(area.x, area.y, area.w, area.h, theme.border);
                     let color = if active { Color::WHITE } else { theme.text };
@@ -707,7 +731,7 @@ impl Desktop {
                 rect.y + 42,
                 44,
                 app,
-                self.accent,
+                self.accent(),
             );
             let title = app.title_short();
             let width = Surface::text_width(title, 1);

@@ -13,6 +13,7 @@ mod allocator;
 mod apic;
 #[macro_use]
 mod console;
+mod disk;
 mod framebuffer;
 mod gdt;
 mod gui;
@@ -23,6 +24,7 @@ mod memory;
 mod mouse;
 mod rtc;
 mod serial;
+mod settings;
 mod surface;
 mod timer;
 mod shell;
@@ -84,6 +86,7 @@ pub extern "C" fn _start() -> ! {
         println!("Timer LAPIC   : tidak tersedia (x2APIC tidak didukung CPU)");
     }
     println!("Keyboard      : PS/2, polling");
+    settings::init();
     println!("Desktop       : panel bawah + jendela (gaya Zorin OS)");
     println!();
 

@@ -63,6 +63,7 @@ Kalau yang dicari OS kecil yang *terlihat* seperti itu, ini dia.
 | Timer | LAPIC ~100 Hz (dikalibrasi otomatis), uptime dari TSC |
 | Page fault | handler melaporkan CR2/RIP/RSP lalu halt |
 | Mouse & keyboard PS/2 | klik, drag, fokus, tombol tutup, ketik di terminal |
+| Pengaturan | tema/aksen/wallpaper bertahan setelah reboot (disk ATA) |
 
 ## Fitur
 
@@ -79,8 +80,12 @@ Kalau yang dicari OS kecil yang *terlihat* seperti itu, ini dia.
 - **Input**: keyboard PS/2 dan mouse PS/2 (polling), plus serial COM1.
 - **Konsol**: grid karakter 80×24 yang dirender ke jendela Terminal dan
   dicerminkan ke serial 115200 8N1.
+- **Penyimpanan**: pengaturan tampilan (tema, aksen, wallpaper) ditulis ke
+  sektor 1 disk ATA primary master dan dibaca lagi saat boot. Tanpa disk,
+  pengaturan tetap jalan di memori.
 - **Shell**: `help`, `info`, `mem`, `map`, `cpu`, `uptime`, `alloc`, `release`,
-  `echo`, `clear`, `crash`, `reboot`, `halt`.
+  `theme`, `accent`, `wallpaper`, `settings`, `echo`, `clear`, `crash`,
+  `reboot`, `halt`.
 
 ## Prasyarat
 
@@ -111,7 +116,12 @@ cd rust-os
 ./scripts/run-qemu.sh                 # 2 GB RAM, jendela QEMU
 MEM=512M ./scripts/run-qemu.sh        # uji di RAM lebih kecil
 DISPLAY=none ./scripts/run-qemu.sh    # headless, konsol di serial
+DISK=none ./scripts/run-qemu.sh       # tanpa disk, pengaturan tidak disimpan
 ```
+
+`run-qemu.sh` membuat `build/disk.img` (8 MB) sekali dan memakainya lagi di
+setiap jalan, jadi tema/aksen/wallpaper yang Anda pilih bertahan setelah QEMU
+ditutup.
 
 Di QEMU, klik di dalam jendela supaya mouse dan keyboard masuk ke guest.
 
@@ -120,11 +130,14 @@ Di QEMU, klik di dalam jendela supaya mouse dan keyboard masuk ke guest.
 ```bash
 ./scripts/boot-test.sh 2G max
 ./scripts/boot-test.sh 512M max
+./scripts/persist-test.sh
 ```
 
-Skrip boot headless, mengirim perintah lewat serial, memeriksa 9 hal (termasuk
-allocator), dan mengembalikan status ≠ 0 kalau ada yang gagal. Output serial
-lengkap dicetak saat gagal.
+`boot-test.sh` boot headless, mengirim perintah lewat serial, memeriksa 9 hal
+(termasuk allocator), dan mengembalikan status ≠ 0 kalau ada yang gagal.
+`persist-test.sh` memakai image disk sementara: boot pertama mengubah
+tema/aksen/wallpaper lewat shell, boot kedua memeriksa pengaturan itu terbaca
+kembali. Output serial lengkap dicetak saat gagal.
 
 ## Struktur
 
@@ -154,6 +167,8 @@ kernel/
   src/timer.rs             # kalibrasi TSC + uptime
   src/keyboard.rs          # PS/2 scancode set 1 + antrian SPSC
   src/shell.rs             # shell (dipakai desktop dan mode teks)
+  src/disk.rs              # disk ATA PIO (primary master, LBA28)
+  src/settings.rs          # pengaturan tampilan, disimpan di sektor 1
 scripts/                   # fetch-limine, build-iso, run-qemu, boot-test
 ```
 
@@ -193,10 +208,11 @@ scripts/                   # fetch-limine, build-iso, run-qemu, boot-test
 - Belum ada paging buatan sendiri; memakai page table dari bootloader. Karena
   itu MMIO (IOAPIC, LAPIC xAPIC, GPU) belum bisa disentuh.
 - Desktop ini bukan Zorin OS: tidak ada GTK/GNOME, tidak ada aplikasi pihak
-  ketiga, tidak ada multi-monitor, dan tidak ada penyimpanan pengaturan
-  (tema kembali ke awal setiap reboot).
+  ketiga, tidak ada multi-monitor.
 - Hanya x86-64, hanya boot lewat Limine.
-- Tidak ada penyimpanan persisten: setiap reboot kembali bersih.
+- Penyimpanan hanya satu sektor pengaturan. Belum ada filesystem, jadi tidak
+  ada berkas atau direktori; pengaturan kembali ke bawaan kalau disk diganti
+  atau sektornya ditimpa.
 
 ## Rencana lanjutan
 

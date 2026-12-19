@@ -10,7 +10,7 @@ use x86_64::instructions::port::Port;
 
 use crate::framebuffer::Color;
 use crate::memory;
-use crate::{allocator, apic, console, interrupts, keyboard, limine, serial, timer};
+use crate::{allocator, apic, console, gui, interrupts, keyboard, limine, serial, settings, timer};
 
 /// Alokasi yang sengaja disimpan hidup supaya pengujian heap terlihat di `mem`.
 static ALLOCATIONS: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
@@ -126,6 +126,10 @@ fn execute(input: &str) {
         "alloc" => alloc(argument),
         "release" => release(),
         "clear" => console::clear(),
+        "theme" => theme(argument),
+        "accent" => accent(argument),
+        "wallpaper" => wallpaper(argument),
+        "settings" => show_settings(),
         "reboot" => reboot(),
         "halt" => {
             println!("sistem berhenti. Tekan Ctrl+Alt+Del / restart VM.");
@@ -154,9 +158,101 @@ fn help() {
     println!("  release         bebaskan semua alokasi uji");
     println!("  echo <teks>     cetak teks");
     println!("  clear           bersihkan layar");
+    println!("  theme [x]       tema tampilan: gelap | terang");
+    println!("  accent [n]      warna aksen 0-4 (atau namanya)");
+    println!("  wallpaper [n]   latar 0-2 (atau namanya)");
+    println!("  settings        tampilkan pengaturan tersimpan");
     println!("  crash           demo page fault (sistem berhenti)");
     println!("  reboot          restart mesin");
     println!("  halt            hentikan CPU");
+}
+
+fn theme(argument: &str) {
+    if argument.is_empty() {
+        let (theme, _, _) = describe(settings::get());
+        println!("Tema          : {theme}");
+        return;
+    }
+    let dark = match argument {
+        "gelap" | "dark" => true,
+        "terang" | "light" => false,
+        other => {
+            console::set_color(Color::YELLOW);
+            println!("tema tidak dikenal: '{other}'. Pakai 'gelap' atau 'terang'.");
+            console::set_color(Color::WHITE);
+            return;
+        }
+    };
+    settings::update(|stored| stored.dark = dark);
+    let (theme, _, _) = describe(settings::get());
+    println!("Tema          : {theme}");
+}
+
+fn accent(argument: &str) {
+    let Some(index) = parse_choice(argument, gui::ACCENT_COUNT, gui::accent_name) else {
+        if argument.is_empty() {
+            println!("Aksen         : {}", gui::accent_name(settings::get().accent));
+        } else {
+            report_choice(argument, "accent", gui::ACCENT_COUNT, gui::accent_name);
+        }
+        return;
+    };
+    settings::update(|stored| stored.accent = index);
+    println!("Aksen         : {}", gui::accent_name(index));
+}
+
+fn wallpaper(argument: &str) {
+    let Some(index) = parse_choice(argument, gui::WALLPAPER_COUNT, gui::wallpaper_name) else {
+        if argument.is_empty() {
+            println!("Wallpaper     : {}", gui::wallpaper_name(settings::get().wallpaper));
+        } else {
+            report_choice(argument, "wallpaper", gui::WALLPAPER_COUNT, gui::wallpaper_name);
+        }
+        return;
+    };
+    settings::update(|stored| stored.wallpaper = index);
+    println!("Wallpaper     : {}", gui::wallpaper_name(index));
+}
+
+fn show_settings() {
+    let stored = settings::get();
+    let (theme, accent, wallpaper) = describe(stored);
+    println!("Tema          : {theme}");
+    println!("Aksen         : {accent}");
+    println!("Wallpaper     : {wallpaper}");
+    println!(
+        "Penyimpanan   : {}",
+        if settings::is_persistent() {
+            "tersimpan di sektor 1"
+        } else {
+            "tidak ada disk ATA (hanya di memori)"
+        }
+    );
+}
+
+fn describe(stored: settings::Settings) -> (&'static str, &'static str, &'static str) {
+    (
+        if stored.dark { "gelap" } else { "terang" },
+        gui::accent_name(stored.accent),
+        gui::wallpaper_name(stored.wallpaper),
+    )
+}
+
+fn parse_choice(argument: &str, count: usize, name: fn(usize) -> &'static str) -> Option<usize> {
+    if let Ok(index) = argument.parse::<usize>() {
+        return (index < count).then_some(index);
+    }
+    (0..count).find(|index| name(*index).eq_ignore_ascii_case(argument))
+}
+
+fn report_choice(argument: &str, what: &str, count: usize, name: fn(usize) -> &'static str) {
+    console::set_color(Color::YELLOW);
+    print!("{what} tidak dikenal: '{argument}'. Pilihan: 0-{}", count - 1);
+    for index in 0..count {
+        print!(", {}", name(index).to_lowercase());
+    }
+    println!();
+    console::set_color(Color::WHITE);
 }
 
 fn info() {
