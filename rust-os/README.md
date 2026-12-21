@@ -101,6 +101,20 @@ Kalau yang dicari OS kecil yang *terlihat* seperti itu, ini dia.
   `write`, `cat`, `cp`, `rm`, `tree`, `df`, `date`, `sleep`, `rand`, `crash`,
   `reboot`, `halt`.
 
+## Unduh
+
+ISO siap pakai ada di halaman rilis:
+<https://github.com/antonocik/rust-os-2gb/releases/tag/rust-os-v0.3.0>
+
+| Berkas | Isi |
+|---|---|
+| `rust-os-0.3.0.iso` | BIOS + UEFI (4,3 MB) |
+| `rust-os-0.3.0-bios.iso` | BIOS saja (896 KB) |
+
+```bash
+qemu-system-x86_64 -m 2G -cdrom rust-os-0.3.0.iso
+```
+
 ## Prasyarat
 
 ```bash
