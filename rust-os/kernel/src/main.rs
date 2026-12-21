@@ -15,6 +15,7 @@ mod apic;
 mod console;
 mod disk;
 mod framebuffer;
+mod fs;
 mod gdt;
 mod gui;
 mod interrupts;
@@ -36,6 +37,18 @@ use x86_64::structures::idt::InterruptStackFrame;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// Isi awal ramfs supaya shell dan jendela "Berkas" tidak kosong.
+fn seed_ramfs() {
+    let _ = fs::write(
+        "/selamat-datang.txt",
+        b"Rust OS: berkas ini hidup di RAM. Isinya hilang setelah reboot.\n",
+    );
+    let _ = fs::write(
+        "/docs/perintah.txt",
+        b"ls, mkdir, write, cat, cp, rm, tree, df, date, sleep, rand\n",
+    );
+}
+
 #[no_mangle]
 pub extern "C" fn _start() -> ! {
     limine::keep_alive();
@@ -56,6 +69,7 @@ pub extern "C" fn _start() -> ! {
     println!("  Rust OS {VERSION}   |   x86-64   |   boot protocol: Limine");
     println!("  ------------------------------------------------------------");
 
+    seed_ramfs();
     memory::print_summary();
     if heap_ok {
         println!(

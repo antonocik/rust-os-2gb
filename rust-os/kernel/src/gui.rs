@@ -9,7 +9,7 @@ use crate::console::{self, CELL_H, CELL_W, TERM_COLS, TERM_ROWS};
 use crate::framebuffer::{Color, Display};
 use crate::surface::Surface;
 use crate::{
-    allocator, apic, interrupts, keyboard, limine, memory, mouse, rtc, serial, settings, shell,
+    allocator, apic, fs, interrupts, keyboard, limine, memory, mouse, rtc, serial, settings, shell,
     timer,
 };
 
@@ -39,17 +39,25 @@ impl Rect {
 enum App {
     Terminal,
     System,
+    Files,
     Settings,
     About,
 }
 
 impl App {
-    const ALL: [App; 4] = [App::Terminal, App::System, App::Settings, App::About];
+    const ALL: [App; 5] = [
+        App::Terminal,
+        App::System,
+        App::Files,
+        App::Settings,
+        App::About,
+    ];
 
     fn title(self) -> &'static str {
         match self {
             App::Terminal => "Terminal",
             App::System => "Informasi Sistem",
+            App::Files => "Berkas (RAM)",
             App::Settings => "Pengaturan Tampilan",
             App::About => "Tentang Rust OS",
         }
@@ -59,6 +67,7 @@ impl App {
         match self {
             App::Terminal => (TERM_COLS as i32 * CELL_W + 16, TITLE_H + TERM_ROWS as i32 * CELL_H + 14),
             App::System => (470, 330),
+            App::Files => (470, 340),
             App::Settings => (470, 340),
             App::About => (470, 300),
         }
@@ -304,6 +313,21 @@ impl Desktop {
                 return true;
             }
             return false;
+        }
+
+        // Esc membuka app grid; Esc lagi menutupnya.
+        if byte == 0x1B {
+            self.launcher = true;
+            return true;
+        }
+
+        // Pintasan F1..F5: buka aplikasi sesuai urutan App::ALL.
+        if (0xF1..=0xF5).contains(&byte) {
+            if let Some(app) = App::ALL.get((byte - 0xF1) as usize) {
+                self.launcher = false;
+                self.open(*app);
+            }
+            return true;
         }
 
         let terminal_focused = self
@@ -584,6 +608,7 @@ impl Desktop {
                 console::render(surface, content.x + 4, content.y + 2, 1);
             }
             App::System => self.draw_system(surface, content, theme),
+            App::Files => self.draw_files(surface, content, theme),
             App::Settings => self.draw_settings(surface, rect, theme),
             App::About => self.draw_about(surface, content, theme),
         }
@@ -625,6 +650,47 @@ impl Desktop {
             surface.draw_text(content.x + 4, y, &text, color, 1);
             y += 22;
         }
+    }
+
+    fn draw_files(&self, surface: &mut Surface, content: Rect, theme: &Theme) {
+        surface.draw_text(
+            content.x + 4,
+            content.y + 2,
+            "Ramfs: isi hilang saat reboot",
+            theme.muted,
+            1,
+        );
+
+        let entries = fs::list("/").unwrap_or_default();
+        let mut y = content.y + 28;
+        let max_rows = ((content.h - 56) / 20).max(1) as usize;
+
+        if entries.is_empty() {
+            surface.draw_text(content.x + 4, y, "(kosong)", theme.muted, 1);
+        }
+        for entry in entries.iter().take(max_rows) {
+            let name = fs::basename(&entry.path);
+            let (line, color) = if entry.dir {
+                (format!("[dir]  {name}/"), self.accent())
+            } else {
+                (format!("[file] {name}   {} B", entry.size), theme.text)
+            };
+            surface.draw_text(content.x + 4, y, &line, color, 1);
+            y += 20;
+        }
+
+        let (count, bytes) = fs::usage();
+        let footer = format!(
+            "{count} entri, {bytes} B dari {} KiB",
+            fs::MAX_BYTES / 1024
+        );
+        surface.draw_text(
+            content.x + 4,
+            content.y + content.h - 18,
+            &footer,
+            theme.muted,
+            1,
+        );
     }
 
     fn draw_settings(&self, surface: &mut Surface, rect: Rect, theme: &Theme) {
@@ -689,7 +755,7 @@ impl Desktop {
     }
 
     fn draw_about(&self, surface: &mut Surface, content: Rect, theme: &Theme) {
-        surface.draw_text(content.x + 4, content.y + 6, "Rust OS 0.2.0", theme.text, 2);
+        surface.draw_text(content.x + 4, content.y + 6, concat!("Rust OS ", env!("CARGO_PKG_VERSION")), theme.text, 2);
         surface.draw_text(
             content.x + 4,
             content.y + 36,
@@ -744,7 +810,7 @@ impl Desktop {
             );
         }
 
-        let hint = "Klik aplikasi, atau tekan Esc untuk menutup";
+        let hint = "Klik aplikasi atau tekan F1-F5, Esc untuk menutup";
         let width = Surface::text_width(hint, 1);
         surface.draw_text(
             (self.width - width) / 2,
@@ -761,6 +827,7 @@ impl App {
         match self {
             App::Terminal => "Terminal",
             App::System => "Sistem",
+            App::Files => "Berkas",
             App::Settings => "Tampilan",
             App::About => "Tentang",
         }
@@ -788,6 +855,11 @@ fn draw_icon(surface: &mut Surface, cx: i32, cy: i32, size: i32, app: App, accen
                 );
             }
             surface.hline(cx - half, base, size - 2, accent);
+        }
+        App::Files => {
+            surface.fill_rect(cx - half, cy - half + 8, size, size - 14, accent);
+            surface.fill_rect(cx - half, cy - half + 3, half + 4, 6, accent);
+            surface.hline(cx - half + 3, cy - half + 15, size - 8, Color::rgb(0x0E, 0x11, 0x18));
         }
         App::Settings => {
             surface.stroke_circle(cx, cy, half - 3, accent);

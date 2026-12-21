@@ -17,8 +17,11 @@ echo "==> boot $ISO (memori $MEM, cpu $CPU)"
 {
     sleep 4
     printf 'help\ninfo\nmem\ncpu\nuptime\nalloc 256\nmem\nrelease\n'
-    sleep 4
-} | timeout 40 qemu-system-x86_64 \
+    printf 'ls\ncat /selamat-datang.txt\nwrite /uji.txt halo ramfs\ncat /uji.txt\n'
+    printf 'df\ndate\nrand 10\nsleep 50\nrm /uji.txt\n'
+    printf 'cp /selamat-datang.txt /salinan.txt\ntree\ncat /salinan.txt\nrm /salinan.txt\nls\n'
+    sleep 7
+} | timeout 90 qemu-system-x86_64 \
         -m "$MEM" -cpu "$CPU" -cdrom "$ISO" \
         -display none -serial stdio -no-reboot -no-shutdown >"$LOG" 2>&1
 
@@ -42,6 +45,18 @@ check "Perintah yang tersedia"
 check "alokasi 256 KiB ok"
 check "Alokasi uji   : 1 blok"
 check "membebaskan 1 blok"
+check "dir   /docs"
+check "file  /selamat-datang.txt"
+check "hidup di RAM"
+check "ditulis ke /uji.txt"
+check "halo ramfs"
+check "ramfs  :"
+check "CMOS RTC"
+check "tidur 50 ms selesai"
+check "1 entri dihapus"
+check "byte disalin ke /salinan.txt"
+check "berkas di bawah /"
+check "perintah.txt"
 
 if [ "$failures" -ne 0 ]; then
     echo

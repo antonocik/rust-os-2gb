@@ -27,7 +27,7 @@ DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 pwsh -NoProfile -File tests/Test-Scripts
 # Rust OS: build + uji boot headless
 cd rust-os
 ./scripts/fetch-limine.sh          # sekali saja: Limine 12.12.0 + tool bios-install
-./scripts/build-iso.sh             # BIOS+UEFI; --bios-only untuk ISO ~828 KB
+./scripts/build-iso.sh             # BIOS+UEFI; --bios-only untuk ISO ~884 KB
 ./scripts/boot-test.sh 2G max      # exit != 0 kalau ada pemeriksaan gagal
 ./scripts/boot-test.sh 512M max
 ./scripts/persist-test.sh          # pengaturan bertahan setelah reboot
@@ -122,6 +122,18 @@ cd rust-os
   Jangan menambah pembacaan port 0x60 di tempat lain.
 - Perubahan GUI tidak terlihat di `boot-test.sh` (hanya serial). Verifikasi
   dengan QEMU + `screendump` lewat monitor socket, lalu lihat PNG-nya.
+  Catatan: dengan `-display none`, screendump **pertama** setelah boot bisa
+  hitam karena surface VGA belum di-refresh; buang satu dump pemanasan dulu.
+  `sendkey` bekerja, `mouse_button` lewat monitor tidak selalu sampai ke guest —
+  jangan jadikan itu satu-satunya cara menguji klik.
+- `serial::send` punya batas tunggu dan membuang byte kalau UART tidak siap.
+  Jangan mengembalikannya jadi loop tanpa batas: dengan `-serial unix:...`
+  yang tidak dibaca, kernel membeku di tengah boot.
+- ramfs (`fs.rs`) memakai `BTreeMap<String, Node>` di balik `Mutex`, batas
+  `MAX_ENTRIES = 64` dan `MAX_BYTES = 2 MiB`. Semua path lewat
+  `fs::normalize` supaya `//`, `.`, dan `..` tidak membuat entri hantu.
+- Setiap perintah shell baru harus ditambahkan ke `help()` **dan** ke
+  `scripts/boot-test.sh`, karena tes itulah bukti fitur benar-benar jalan.
 - Dokumentasi dan komentar dalam bahasa Indonesia.
 
 Skrip hanya berjalan penuh di Windows; di Linux tidak ada `Get-CimInstance`, `Get-AppxPackage`, atau provider registry. Karena itu setiap fungsi baru harus bisa diuji dengan stub.

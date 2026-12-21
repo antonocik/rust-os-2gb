@@ -10,7 +10,9 @@ use x86_64::instructions::port::Port;
 
 use crate::framebuffer::Color;
 use crate::memory;
-use crate::{allocator, apic, console, gui, interrupts, keyboard, limine, serial, settings, timer};
+use crate::{
+    allocator, apic, console, fs, gui, interrupts, keyboard, limine, rtc, serial, settings, timer,
+};
 
 /// Alokasi yang sengaja disimpan hidup supaya pengujian heap terlihat di `mem`.
 static ALLOCATIONS: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
@@ -130,6 +132,17 @@ fn execute(input: &str) {
         "accent" => accent(argument),
         "wallpaper" => wallpaper(argument),
         "settings" => show_settings(),
+        "ls" => ls(argument),
+        "mkdir" => mkdir(argument),
+        "write" => write(argument),
+        "cat" => cat(argument),
+        "cp" => cp(argument),
+        "rm" => rm(argument),
+        "df" => df(),
+        "tree" => tree(argument),
+        "date" => date(),
+        "sleep" => sleep(argument),
+        "rand" => rand(argument),
         "reboot" => reboot(),
         "halt" => {
             println!("sistem berhenti. Tekan Ctrl+Alt+Del / restart VM.");
@@ -162,6 +175,17 @@ fn help() {
     println!("  accent [n]      warna aksen 0-4 (atau namanya)");
     println!("  wallpaper [n]   latar 0-2 (atau namanya)");
     println!("  settings        tampilkan pengaturan tersimpan");
+    println!("  ls [dir]        daftar isi ramfs");
+    println!("  mkdir <dir>     buat direktori");
+    println!("  write <berkas> <teks>  tulis berkas di ramfs");
+    println!("  cat <berkas>    tampilkan isi berkas");
+    println!("  cp <asal> <tujuan>  salin berkas");
+    println!("  rm <path>       hapus berkas/direktori");
+    println!("  tree [dir]      daftar isi ramfs secara rekursif");
+    println!("  df              pemakaian ramfs (maks 2 MiB)");
+    println!("  date            tanggal dan jam dari CMOS RTC");
+    println!("  sleep <ms>      jeda memakai timer (maks 10000)");
+    println!("  rand [n]        angka acak dari TSC");
     println!("  crash           demo page fault (sistem berhenti)");
     println!("  reboot          restart mesin");
     println!("  halt            hentikan CPU");
@@ -414,6 +438,197 @@ fn release() {
         used / 1024,
         free / 1024
     );
+}
+
+fn cp(argument: &str) {
+    let mut parts = argument.splitn(2, ' ');
+    let source = parts.next().unwrap_or("");
+    let target = parts.next().unwrap_or("").trim();
+    if source.is_empty() || target.is_empty() {
+        warn("pakai: cp <asal> <tujuan>");
+        return;
+    }
+    let data = match fs::read(source) {
+        Ok(data) => data,
+        Err(error) => {
+            warn(error);
+            return;
+        }
+    };
+    match fs::write(target, &data) {
+        Ok(written) => println!("{written} byte disalin ke {target}"),
+        Err(error) => warn(error),
+    }
+}
+
+fn tree(argument: &str) {
+    let root = if argument.is_empty() { "/" } else { argument };
+    let mut total = 0usize;
+    walk(root, 0, &mut total);
+    console::set_color(Color::GREY);
+    println!("{total} berkas di bawah {root}");
+    console::set_color(Color::WHITE);
+}
+
+fn walk(dir: &str, depth: usize, total: &mut usize) {
+    let Ok(entries) = fs::list(dir) else {
+        warn("direktori tidak ada");
+        return;
+    };
+    for entry in entries {
+        let indent = "  ".repeat(depth);
+        if entry.dir {
+            console::set_color(Color::CYAN);
+            println!("{indent}{}/", fs::basename(&entry.path));
+            console::set_color(Color::WHITE);
+            walk(&entry.path, depth + 1, total);
+        } else {
+            *total += 1;
+            println!("{indent}{} ({} B)", fs::basename(&entry.path), entry.size);
+        }
+    }
+}
+
+fn ls(argument: &str) {
+    let dir = if argument.is_empty() { "/" } else { argument };
+    match fs::list(dir) {
+        Ok(entries) => {
+            if entries.is_empty() {
+                println!("(kosong)");
+                return;
+            }
+            for entry in entries {
+                if entry.dir {
+                    console::set_color(Color::CYAN);
+                    println!("dir   {}", entry.path);
+                    console::set_color(Color::WHITE);
+                } else {
+                    println!("file  {} ({} B)", entry.path, entry.size);
+                }
+            }
+            let (count, bytes) = fs::usage();
+            console::set_color(Color::GREY);
+            println!("{count} entri, {bytes} B terpakai dari {} KiB", fs::MAX_BYTES / 1024);
+            console::set_color(Color::WHITE);
+        }
+        Err(error) => warn(error),
+    }
+}
+
+fn mkdir(argument: &str) {
+    if argument.is_empty() {
+        warn("pemakaian: mkdir <dir>");
+        return;
+    }
+    match fs::mkdir(argument) {
+        Ok(true) => println!("direktori dibuat: {}", fs::normalize(argument).unwrap_or_default()),
+        Ok(false) => println!("direktori sudah ada"),
+        Err(error) => warn(error),
+    }
+}
+
+fn write(argument: &str) {
+    let mut parts = argument.splitn(2, ' ');
+    let path = parts.next().unwrap_or("").trim();
+    let text = parts.next().unwrap_or("");
+    if path.is_empty() {
+        warn("pemakaian: write <berkas> <teks>");
+        return;
+    }
+    match fs::write(path, text.as_bytes()) {
+        Ok(size) => println!("{} byte ditulis ke {}", size, fs::normalize(path).unwrap_or_default()),
+        Err(error) => warn(error),
+    }
+}
+
+fn cat(argument: &str) {
+    if argument.is_empty() {
+        warn("pemakaian: cat <berkas>");
+        return;
+    }
+    match fs::read(argument) {
+        Ok(data) => {
+            for chunk in data.chunks(256) {
+                println!("{}", String::from_utf8_lossy(chunk));
+            }
+        }
+        Err(error) => warn(error),
+    }
+}
+
+fn rm(argument: &str) {
+    if argument.is_empty() {
+        warn("pemakaian: rm <path>");
+        return;
+    }
+    match fs::remove(argument) {
+        Ok(count) => println!("{count} entri dihapus"),
+        Err(error) => warn(error),
+    }
+}
+
+fn df() {
+    let (count, bytes) = fs::usage();
+    println!("ramfs  : {} KiB dipakai dari {} KiB", bytes / 1024, fs::MAX_BYTES / 1024);
+    println!("entri  : {count} dari {}", fs::MAX_ENTRIES);
+    println!("berkas : {} B", bytes);
+}
+
+fn date() {
+    match rtc::read() {
+        Some(now) => println!(
+            "{:04}-{:02}-{:02} {:02}:{:02} (CMOS RTC, UTC)",
+            now.year, now.month, now.day, now.hour, now.minute
+        ),
+        None => warn("RTC tidak terbaca"),
+    }
+}
+
+fn sleep(argument: &str) {
+    let Ok(ms) = argument.parse::<u64>() else {
+        warn("pemakaian: sleep <ms>   contoh: sleep 500");
+        return;
+    };
+    let ms = ms.min(10_000);
+    let Some(start) = timer::uptime_ms() else {
+        warn("timer tidak aktif, sleep tidak tersedia");
+        return;
+    };
+    while timer::uptime_ms().unwrap_or(start).saturating_sub(start) < ms {
+        if interrupts::timer_active() {
+            x86_64::instructions::hlt();
+        } else {
+            core::hint::spin_loop();
+        }
+    }
+    println!("tidur {ms} ms selesai");
+}
+
+fn rand(argument: &str) {
+    static SEED: Mutex<u64> = Mutex::new(0);
+    let mut seed = SEED.lock();
+    if *seed == 0 {
+        *seed = timer::rdtsc() | 1;
+    }
+    // xorshift64
+    let mut x = *seed;
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    *seed = x;
+    drop(seed);
+
+    match argument.parse::<u64>() {
+        Ok(bound) if bound > 0 => println!("{}", x % bound),
+        Ok(_) => warn("batas harus > 0"),
+        Err(_) => println!("{x}"),
+    }
+}
+
+fn warn(message: &str) {
+    console::set_color(Color::YELLOW);
+    println!("{message}");
+    console::set_color(Color::WHITE);
 }
 
 fn reboot() {

@@ -40,12 +40,18 @@ impl Serial {
         }
     }
 
+    /// Kirim satu byte tanpa memblokir kernel: kalau UART tidak pernah siap
+    /// (tidak ada pembaca di ujung chardev), byte dibuang. Tanpa batas ini,
+    /// desktop bisa membeku di tengah boot saat serial tidak didrain.
     pub fn send(&mut self, byte: u8) {
         unsafe {
-            while self.lsr.read() & 0x20 == 0 {
+            for _ in 0..100_000 {
+                if self.lsr.read() & 0x20 != 0 {
+                    self.data.write(byte);
+                    return;
+                }
                 core::hint::spin_loop();
             }
-            self.data.write(byte);
         }
     }
 

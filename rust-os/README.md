@@ -7,7 +7,9 @@ Kernel x86-64 yang ditulis dari nol dengan Rust (`no_std`), boot lewat
 panel bawah dengan jam, app grid, jendela yang bisa digeser dan ditutup, kursor
 mouse, serta tema terang/gelap dengan pilihan warna aksen.
 
-Jalan di RAM 2 GB (diuji juga di 512 MB). ISO BIOS saja 848 KB.
+Jalan di RAM 2 GB (diuji juga di 512 MB). ISO BIOS saja 884 KB. Ada ramfs
+in-memory (berkas, direktori, jendela Berkas) supaya isi RAM bisa dijelajahi
+dari desktop maupun dari shell.
 
 Ini **bukan** Windows dan **bukan** Zorin OS: tidak ada satu baris pun kode
 Ubuntu/GNOME di sini. Ini kernel sendiri dengan desktop tiruan, jadi tidak bisa
@@ -21,29 +23,38 @@ menjalankan aplikasi Windows/Linux.
 | Panel bawah, app grid, tema, aksen warna | ada, digambar langsung ke framebuffer |
 | Jendela, drag, fokus, tombol tutup | ada, dikelola window manager mini |
 | Ribuan aplikasi (apt, Flatpak, Snap) | tidak ada aplikasi pihak ketiga |
-| ISO ~2,6 GB, RAM 2 GB (Core) / 512 MB (Lite) | ISO 848 KB, RAM 512 MB–2 GB |
+| Files/Nautilus, editor, ribuan paket | ramfs 2 MiB + shell, jendela Berkas |
+| ISO ~2,6 GB, RAM 2 GB (Core) / 512 MB (Lite) | ISO 884 KB, RAM 512 MB–2 GB |
 
 Kalau yang dicari adalah Zorin OS asli, ambil dari <https://zorin.com/os/>.
 Kalau yang dicari OS kecil yang *terlihat* seperti itu, ini dia.
 
 ## Desktop
 
-| App grid | Pengaturan tampilan |
+| App grid (5 aplikasi) | Jendela Berkas (ramfs) |
 |---|---|
-| ![App grid](docs/screenshots/launcher.png) | ![Pengaturan](docs/screenshots/settings.png) |
+| ![App grid](docs/screenshots/launcher.png) | ![Berkas](docs/screenshots/files.png) |
 
-| Tema terang | Aksen ungu + wallpaper Senja |
+| Pengaturan tampilan | Tema terang |
 |---|---|
-| ![Tema terang](docs/screenshots/light.png) | ![Aksen ungu](docs/screenshots/theme-purple.png) |
+| ![Pengaturan](docs/screenshots/settings.png) | ![Tema terang](docs/screenshots/light.png) |
 
-- **Panel bawah**: tombol `Apps`, pintasan Terminal / Sistem / Tampilan /
-  Tentang, jam dari RTC CMOS, tanggal, dan uptime.
-- **App grid**: klik `Apps` atau tekan `Esc` untuk menutup.
+| Aksen ungu + wallpaper Senja | |
+|---|---|
+| ![Aksen ungu](docs/screenshots/theme-purple.png) | |
+
+- **Panel bawah**: tombol `Apps`, pintasan Terminal / Sistem / Berkas /
+  Tampilan / Tentang, jam dari RTC CMOS, tanggal, dan uptime.
+- **App grid**: klik `Apps` atau tekan `Esc` untuk membuka; `Esc` lagi untuk
+  menutup. `F1`–`F5` langsung membuka Terminal, Sistem, Berkas, Tampilan,
+  Tentang.
 - **Jendela**: geser lewat title bar, klik untuk fokus, tombol `x` untuk
   menutup. Jendela yang terakhir difokus tampil di atas.
 - **Pengaturan tampilan**: tema Gelap/Terang, 5 warna aksen, 3 wallpaper —
   langsung diterapkan.
 - **Terminal**: shell yang sama dengan mode teks, dirender di dalam jendela.
+- **Berkas**: menampilkan isi ramfs (direktori, ukuran, pemakaian), ikut
+  berubah saat berkas dibuat atau dihapus dari shell.
 - **Keyboard**: ketikan masuk ke jendela terminal yang aktif. Tekan `` ` ``
   untuk membuka/memfokuskan terminal.
 
@@ -51,14 +62,14 @@ Kalau yang dicari OS kecil yang *terlihat* seperti itu, ini dia.
 
 | Artefak | Ukuran |
 |---|---|
-| Kernel ELF (`rust-os`) | 102 KB |
-| ISO BIOS saja | **848 KB** |
+| Kernel ELF (`rust-os`) | 138 KB |
+| ISO BIOS saja | **884 KB** |
 | ISO BIOS + UEFI | 4,3 MB (3 MB di antaranya image El Torito UEFI bawaan Limine) |
 
 | Uji | Hasil |
 |---|---|
-| RAM 2 GB | desktop + shell jalan, 9/9 pemeriksaan boot lulus |
-| RAM 512 MB | desktop + shell jalan, 9/9 pemeriksaan boot lulus |
+| RAM 2 GB | desktop + shell jalan, 21/21 pemeriksaan boot lulus |
+| RAM 512 MB | desktop + shell jalan, 21/21 pemeriksaan boot lulus |
 | Tanpa framebuffer (`-vga none`) | jatuh ke mode teks serial, shell tetap jalan |
 | Timer | LAPIC ~100 Hz (dikalibrasi otomatis), uptime dari TSC |
 | Page fault | handler melaporkan CR2/RIP/RSP lalu halt |
@@ -83,8 +94,11 @@ Kalau yang dicari OS kecil yang *terlihat* seperti itu, ini dia.
 - **Penyimpanan**: pengaturan tampilan (tema, aksen, wallpaper) ditulis ke
   sektor 1 disk ATA primary master dan dibaca lagi saat boot. Tanpa disk,
   pengaturan tetap jalan di memori.
+- **ramfs**: filesystem in-memory (BTreeMap di balik `Mutex`), batas 64 entri
+  dan 2 MiB data, path dinormalisasi (`//`, `.`, `..`), seed dua berkas contoh.
 - **Shell**: `help`, `info`, `mem`, `map`, `cpu`, `uptime`, `alloc`, `release`,
-  `theme`, `accent`, `wallpaper`, `settings`, `echo`, `clear`, `crash`,
+  `theme`, `accent`, `wallpaper`, `settings`, `echo`, `clear`, `ls`, `mkdir`,
+  `write`, `cat`, `cp`, `rm`, `tree`, `df`, `date`, `sleep`, `rand`, `crash`,
   `reboot`, `halt`.
 
 ## Prasyarat
@@ -133,11 +147,11 @@ Di QEMU, klik di dalam jendela supaya mouse dan keyboard masuk ke guest.
 ./scripts/persist-test.sh
 ```
 
-`boot-test.sh` boot headless, mengirim perintah lewat serial, memeriksa 9 hal
-(termasuk allocator), dan mengembalikan status ≠ 0 kalau ada yang gagal.
-`persist-test.sh` memakai image disk sementara: boot pertama mengubah
-tema/aksen/wallpaper lewat shell, boot kedua memeriksa pengaturan itu terbaca
-kembali. Output serial lengkap dicetak saat gagal.
+`boot-test.sh` boot headless, mengirim perintah lewat serial, memeriksa 21 hal
+(boot, allocator, dan seluruh perintah ramfs), lalu mengembalikan status ≠ 0
+kalau ada yang gagal. `persist-test.sh` memakai image disk sementara: boot
+pertama mengubah tema/aksen/wallpaper lewat shell, boot kedua memeriksa
+pengaturan itu terbaca kembali. Output serial lengkap dicetak saat gagal.
 
 ## Struktur
 
@@ -166,6 +180,7 @@ kernel/
   src/apic.rs              # x2APIC: ID, EOI, LVT timer (via MSR)
   src/timer.rs             # kalibrasi TSC + uptime
   src/keyboard.rs          # PS/2 scancode set 1 + antrian SPSC
+  src/fs.rs                # ramfs in-memory: mkdir/write/read/list/remove
   src/shell.rs             # shell (dipakai desktop dan mode teks)
   src/disk.rs              # disk ATA PIO (primary master, LBA28)
   src/settings.rs          # pengaturan tampilan, disimpan di sektor 1
@@ -195,6 +210,10 @@ scripts/                   # fetch-limine, build-iso, run-qemu, boot-test
   `mouse::poll()` yang juga menyedot byte keyboard dari controller.
 - **Mouse memakai protokol 3 byte** (flag, dx, dy) dengan sign bit di byte
   pertama; paket dengan bit overflow dibuang supaya kursor tidak melompat.
+- **Serial tidak boleh memblokir kernel.** `serial::send` menunggu bit THR
+  kosong hanya sampai batas iterasi, lalu membuang byte. Tanpa batas itu,
+  desktop membeku di tengah boot kalau ujung chardev tidak pernah didrain
+  (misalnya `-serial unix:...` tanpa pembaca).
 - **Jam diambil dari RTC CMOS** (BCD, mode 12/24 jam), bukan dari uptime,
   supaya panel menampilkan waktu nyata. Kalau RTC tidak terbaca, panel jatuh
   ke jam uptime.
@@ -203,7 +222,8 @@ scripts/                   # fetch-limine, build-iso, run-qemu, boot-test
 
 ## Batasan (jujur)
 
-- Belum ada userspace, syscall, filesystem, jaringan, atau SMP. Semua berjalan
+- Belum ada userspace, syscall, filesystem persisten, jaringan, atau SMP.
+  ramfs hanya hidup di RAM: 64 entri, 2 MiB, hilang saat reboot. Semua berjalan
   di ring 0 tanpa isolasi.
 - Belum ada paging buatan sendiri; memakai page table dari bootloader. Karena
   itu MMIO (IOAPIC, LAPIC xAPIC, GPU) belum bisa disentuh.
@@ -220,7 +240,7 @@ scripts/                   # fetch-limine, build-iso, run-qemu, boot-test
    IRQ keyboard/mouse.
 2. Alokator frame fisik + pemetaan dinamis, supaya backbuffer tidak lagi
    bergantung pada satu region.
-3. Driver penyimpanan (ATA/AHCI) + filesystem sederhana → simpan tema dan file.
+3. Driver penyimpanan (ATA/AHCI) + filesystem di disk → ramfs jadi persisten.
 4. Userspace minimal (ring 3, `syscall`, ELF loader).
 5. Aplikasi desktop tambahan: editor teks, penampil gambar, monitor sistem
    dengan grafik.

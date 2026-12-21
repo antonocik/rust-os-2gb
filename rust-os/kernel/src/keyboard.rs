@@ -75,6 +75,14 @@ pub fn handle_scancode(scancode: u8) {
         return;
     }
 
+    // F1..F10 dikirim sebagai 0xF1..0xFA supaya desktop bisa memakai pintasan.
+    if (0x3B..=0x44).contains(&code) {
+        if !released {
+            push(0xF1 + (code - 0x3B));
+        }
+        return;
+    }
+
     match code {
         0x2A | 0x36 => {
             SHIFT.store(!released, Ordering::Relaxed);
